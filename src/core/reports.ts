@@ -62,7 +62,7 @@ const csvCell = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
 
 /** CSV with a UTF-8 BOM so Excel shows Hindi text correctly. */
 export function reportsToCsv(reports: Report[]): Blob {
-  const head = ['Report ID', 'Date and time', 'Status', 'Part number', 'Defect reason', 'Quantity', 'Station / line', 'Operator', 'Module', 'Defect photo files', 'Operator photo file', 'Voice transcript'];
+  const head = ['Report ID', 'Date and time', 'Status', 'Part number', 'Defect reason', 'Quantity', 'Station / line', 'Operator', 'Module', 'Defect photo files', 'Operator photo file', 'Notes / voice transcript'];
   const rows = reports.map((r) => [
     r.id ?? '', new Date(r.createdAt).toLocaleString(), r.status, r.partNumber, r.reasons.join('; '), r.quantity, r.station, r.operator,
     r.module, photoNames(r).join('; '), operatorPhotoName(r), r.transcript,

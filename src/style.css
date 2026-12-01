@@ -128,3 +128,8 @@ button.reject { background:#dc2626; color:#fff; flex:2; }
 .facemsg { position:absolute; bottom:12%; left:0; right:0; text-align:center; color:#fff; font-size:22px; font-weight:700; text-shadow:0 1px 6px #000; }
 .rthumbs .faceimg { border-radius:99px; border:2px solid var(--accent); }
 .reportsbtn { display:block; width:100%; margin-top:28px; background:var(--card); font-weight:600; border-radius:18px; min-height:56px; box-shadow:0 2px 10px rgba(17,24,39,.08); }
+
+.inputwrap { position:relative; display:flex; }
+.inputwrap input { padding-right:44px; }
+.clearbtn { position:absolute; right:4px; top:50%; transform:translateY(-50%); min-height:36px; width:36px; padding:0; border-radius:99px; background:transparent; color:var(--muted); }
+.field textarea { font:inherit; font-size:16px; color:var(--fg); background:var(--card); border:1px solid #d1d5db; border-radius:10px; padding:12px; width:100%; resize:vertical; }

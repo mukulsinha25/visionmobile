@@ -37,7 +37,7 @@ function row(r: Report, refresh: () => void): HTMLElement {
     el('div', 'meta', `${new Date(r.createdAt).toLocaleString()} · ${r.status} · ${r.photos.length} photo${r.photos.length === 1 ? '' : 's'}`),
     el('div', 'meta', [r.station && `Station: ${r.station}`, r.operator && `Operator: ${r.operator}`].filter(Boolean).join(' · ')),
   );
-  if (r.transcript) info.append(el('div', 'meta', `Voice: ${r.transcript}`));
+  if (r.transcript) info.append(el('div', 'meta', `Notes: ${r.transcript}`));
   // Thumbnails of every photo; tap one to view it full size.
   // Small thumbnails are shown (older reports have none, so they fall back to the full photo); tapping opens the full photo.
   const thumbs = el('div', 'rthumbs');

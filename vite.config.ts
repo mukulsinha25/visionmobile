@@ -1,12 +1,20 @@
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { execSync } from 'node:child_process';
+
+// Shown in the app menu so it is clear which version a phone is running.
+let commit = 'dev';
+try { commit = execSync('git rev-parse --short HEAD').toString().trim(); } catch { /* not a git checkout */ }
+const BUILD = `${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC · ${commit}`;
 
 export default defineConfig({
   base: './',
+  define: { __BUILD__: JSON.stringify(BUILD) },
   build: { target: 'es2022' },
   plugins: [
     VitePWA({
       registerType: 'autoUpdate',
+      injectRegister: false, // registered in src/main.ts so the page reloads itself when a new version is ready
       includeAssets: ['icon.svg'],
       manifest: {
         name: 'VisionKit',

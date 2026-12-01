@@ -1,4 +1,5 @@
 import './style.css';
+import { registerSW } from 'virtual:pwa-register';
 import { registry } from './core/registry';
 import { Camera, CameraError } from './core/camera';
 import { PerfMonitor } from './core/perf';
@@ -44,7 +45,7 @@ function landing() {
   const openReports = () => void reportsScreen(show, landing);
   bReports.onclick = openReports; bReports2.onclick = openReports;
   void countReports().then((n) => { bReports.textContent = bReports2.textContent = `📋 Rejected parts (${n})`; }).catch(() => {});
-  menu.append(bReports, el('p', 'privacy', 'Camera images are processed on this device and never uploaded. Rejection reports are saved on this device only. Voice input uses your browser\'s speech service.'));
+  menu.append(bReports, el('p', 'privacy', `Version ${__BUILD__}`), el('p', 'privacy', 'Camera images are processed on this device and never uploaded. Rejection reports are saved on this device only. Voice input uses your browser\'s speech service.'));
   menuBtn.onclick = () => { menu.hidden = !menu.hidden; };
 
   const reason = unsupportedReason();
@@ -304,7 +305,18 @@ async function cameraScreen(mod: VisionModule) {
   };
   bBack.onclick = () => {
     running = false; removeEventListener('resize', fit); removeEventListener('orientationchange', fit);
-    cam.stop(); mod.dispose?.(); landing();
+    cam.stop(); mod.dispose?.(); // Install/refresh the offline cache. With autoUpdate the page reloads itself once a new version has been downloaded,
+// and we check for a new version every time the app is opened or comes back to the foreground.
+registerSW({
+  immediate: true,
+  onRegisteredSW(_url, reg) {
+    if (!reg) return;
+    void reg.update();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) void reg.update(); });
+  },
+});
+
+landing();
   };
 
   const MIN_FRAME_MS = 70; // cap near 14 FPS to limit heat and memory churn
@@ -325,5 +337,16 @@ async function cameraScreen(mod: VisionModule) {
   };
   void tick();
 }
+
+// Install/refresh the offline cache. With autoUpdate the page reloads itself once a new version has been downloaded,
+// and we check for a new version every time the app is opened or comes back to the foreground.
+registerSW({
+  immediate: true,
+  onRegisteredSW(_url, reg) {
+    if (!reg) return;
+    void reg.update();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) void reg.update(); });
+  },
+});
 
 landing();

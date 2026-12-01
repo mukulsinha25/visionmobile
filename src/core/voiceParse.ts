@@ -116,3 +116,16 @@ export function parseSpeech(text: string): Parsed {
   if (out.quantity !== undefined && (out.quantity < 1 || out.quantity > 9999)) delete out.quantity;
   return out;
 }
+
+export type DictationField = 'part' | 'station' | 'operator' | 'qty';
+
+/** Turns what was said into the value for one specific field (used when the operator taps that field first). */
+export function dictate(field: DictationField, text: string): string {
+  const tokens = normalize(text).split(' ').filter((t) => t && !FILLER.has(t));
+  switch (field) {
+    case 'part': return tokens.map(toDigits).join('').replace(/[^a-z0-9\-_/\u0900-\u097f]/gi, '').toUpperCase();
+    case 'station': return tokens.map(toDigits).join(' ').toUpperCase();
+    case 'operator': return tokens.join(' ').replace(/(^|\s)(\S)/g, (_, a, b) => a + b.toUpperCase());
+    case 'qty': { const n = tokens.map(toDigits).find((t) => /^\d+$/.test(t)); return n ?? ''; }
+  }
+}
