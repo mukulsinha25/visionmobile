@@ -93,8 +93,14 @@ async function cameraScreen(mod: VisionModule) {
   controls.append(bBack, bFlip, bTorch, bPause, bSnap);
   root.append(wrap, controls);
   show(root);
-  const availH = () => { stage.style.setProperty('--avail', `${wrap.clientHeight}px`); };
-  availH(); addEventListener('resize', availH);
+  // Fit the stage inside the available area, keeping the video's aspect ratio (portrait and landscape).
+  const fit = () => {
+    const ar = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9;
+    const w = Math.min(wrap.clientWidth, wrap.clientHeight * ar);
+    stage.style.width = `${w}px`;
+    stage.style.height = `${w / ar}px`;
+  };
+  fit(); addEventListener('resize', fit); addEventListener('orientationchange', fit);
 
   const cam = new Camera(video);
   const perf = new PerfMonitor();
@@ -106,7 +112,7 @@ async function cameraScreen(mod: VisionModule) {
     await cam.start(facing);
     video.classList.toggle('mirror', cam.mirrored);
     overlay.width = video.videoWidth; overlay.height = video.videoHeight;
-    stage.style.setProperty('--ar', String(video.videoWidth / video.videoHeight));
+    fit();
     perf.reset(); last = null;
     // The torch turns off when the stream restarts, so reset the button too.
     torchOn = false;
@@ -155,7 +161,7 @@ async function cameraScreen(mod: VisionModule) {
     }, 'image/png');
   };
   bBack.onclick = () => {
-    running = false; removeEventListener('resize', availH);
+    running = false; removeEventListener('resize', fit); removeEventListener('orientationchange', fit);
     cam.stop(); mod.dispose?.(); landing();
   };
 

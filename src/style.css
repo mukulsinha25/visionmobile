@@ -25,7 +25,7 @@ button.primary { background:var(--accent); color:#04202e; font-weight:600; }
 .error { color:#fca5a5; max-width:360px; }
 .camera { height:100dvh; display:flex; flex-direction:column; background:#000; }
 .stagewrap { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; position:relative; }
-.stage { position:relative; width:min(100vw, calc(var(--avail, 100vh) * var(--ar, 1.777))); aspect-ratio:var(--ar, 1.777); background:#000; }
+.stage { position:relative; background:#000; }
 .stage video, .stage canvas { position:absolute; inset:0; width:100%; height:100%; }
 .stage video.mirror { transform:scaleX(-1); }
 .hud { position:absolute; top:8px; left:8px; background:rgba(0,0,0,.6); border-radius:8px; padding:4px 8px; font:12px ui-monospace,monospace; white-space:pre; }
@@ -35,3 +35,8 @@ button.primary { background:var(--accent); color:#04202e; font-weight:600; }
 .card button.variant { display:flex; flex-direction:column; align-items:flex-start; gap:2px; text-align:left; width:100%; }
 .card button.variant .vlabel { font-weight:600; }
 .card button.variant:disabled { opacity:.5; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .camera { flex-direction:row; }
+  .controls { flex-direction:column; justify-content:center; width:calc(96px + env(safe-area-inset-right)); padding:8px calc(8px + env(safe-area-inset-right)) 8px 8px; }
+  .controls button { flex:0 0 auto; max-width:none; width:100%; }
+}
