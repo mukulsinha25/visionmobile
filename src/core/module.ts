@@ -40,6 +40,8 @@ export interface VisionModule<R = unknown> {
   backend?: string;
   /** Label of the model variant in use, for display. */
   variantLabel?: string;
+  /** Optional module-specific settings UI, opened from a gear button on the camera screen. */
+  settingsPanel?(): HTMLElement;
   dispose?(): void;
 }
 

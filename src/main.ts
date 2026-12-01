@@ -86,11 +86,13 @@ async function cameraScreen(mod: VisionModule) {
   const controls = el('div', 'controls');
   const bBack = el('button', '', '‹ Back');
   const bFlip = el('button', '', '🔄 Flip');
+  const bSettings = el('button', '', '⚙ Settings');
+  bSettings.hidden = !mod.settingsPanel;
   const bTorch = el('button', '', '🔦 Light');
   bTorch.hidden = true;
   const bPause = el('button', '', '⏸ Pause');
   const bSnap = el('button', 'primary', '📸 Save');
-  controls.append(bBack, bFlip, bTorch, bPause, bSnap);
+  controls.append(bBack, bFlip, bSettings, bTorch, bPause, bSnap);
   root.append(wrap, controls);
   show(root);
   // Fit the stage inside the available area, keeping the video's aspect ratio (portrait and landscape).
@@ -131,6 +133,13 @@ async function cameraScreen(mod: VisionModule) {
     try { await startCam(cam.facing === 'user' ? 'environment' : 'user'); if (paused) video.pause(); }
     catch (e) { hud.textContent = (e as Error).message; }
     flipping = false;
+  };
+  let panel: HTMLElement | null = null;
+  bSettings.onclick = () => {
+    if (panel) { panel.remove(); panel = null; return; }
+    panel = el('div', 'panel');
+    panel.append(mod.settingsPanel!());
+    stage.append(panel);
   };
   bTorch.onclick = async () => {
     const want = !torchOn;
