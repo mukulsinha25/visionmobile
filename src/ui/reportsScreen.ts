@@ -33,7 +33,7 @@ function row(r: Report, refresh: () => void): HTMLElement {
   const card = el('div', 'report');
   const info = el('div', 'rinfo');
   info.append(
-    el('div', 'rtitle', `${r.partNumber} · ${r.reason} · ×${r.quantity}`),
+    el('div', 'rtitle', `${r.partNumber} · ${r.reasons.join(', ')} · ×${r.quantity}`),
     el('div', 'meta', `${new Date(r.createdAt).toLocaleString()} · ${r.status} · ${r.photos.length} photo${r.photos.length === 1 ? '' : 's'}`),
     el('div', 'meta', [r.station && `Station: ${r.station}`, r.operator && `Operator: ${r.operator}`].filter(Boolean).join(' · ')),
   );

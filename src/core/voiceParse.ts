@@ -58,19 +58,22 @@ const fieldOf = (tok: string): Field | null => {
 };
 const toDigits = (tok: string) => (tok in NUMBER_WORDS ? String(NUMBER_WORDS[tok]) : tok);
 
-export function matchReason(text: string): Reason | null {
+/** Every reason mentioned in the text, in the order spoken, without repeats. */
+export function matchReasons(text: string): Reason[] {
   const padded = ` ${normalize(text)} `;
-  let best: { r: Reason; at: number } | null = null;
+  const found: { r: Reason; at: number }[] = [];
   for (const r of REASONS) {
+    let first = -1;
     for (const k of r.keywords) {
       const at = padded.indexOf(` ${k} `);
-      if (at >= 0 && (!best || at < best.at)) best = { r, at };
+      if (at >= 0 && (first < 0 || at < first)) first = at;
     }
+    if (first >= 0) found.push({ r, at: first });
   }
-  return best?.r ?? null;
+  return found.sort((x, y) => x.at - y.at).map((f) => f.r);
 }
 
-export interface Parsed { partNumber?: string; reasonId?: string; quantity?: number; station?: string; operator?: string; }
+export interface Parsed { partNumber?: string; reasonIds?: string[]; quantity?: number; station?: string; operator?: string; }
 
 export function parseSpeech(text: string): Parsed {
   const tokens = normalize(text).split(' ').filter(Boolean);
@@ -87,8 +90,8 @@ export function parseSpeech(text: string): Parsed {
       seg.push(tok);
     }
   }
-  const reason = matchReason(text);
-  if (reason) out.reasonId = reason.id;
+  const reasons = matchReasons(text);
+  if (reasons.length) out.reasonIds = reasons.map((r) => r.id);
 
   if (segments.part?.length) {
     const v = segments.part.map(toDigits).join('').replace(/[^a-z0-9\-_/\u0900-\u097f]/gi, '').toUpperCase();

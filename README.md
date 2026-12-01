@@ -16,7 +16,7 @@ More modules are planned (Pose, Code Reader, Fire & Smoke, Surface Defect).
 ## Reject a part (photo + voice)
 On any camera screen, **Reject part** opens a capture bar. The camera stays live, so the operator can take up to 6 photos (📸 Capture), remove any with ×, then tap **Details** to open a form: part number, defect reason,
 quantity, station/line, operator and timestamp. "Add more photos" in the form goes back to the camera without losing what was typed. Tap the mic (or hold it) and speak in Hindi, English or mixed
-(for example "part number 4521, scratch, quantity 3, station 5, operator Ramesh"); every field stays editable.
+(for example "part number 4521, scratch and dent, quantity 3, station 5, operator Ramesh"; several defect reasons can be selected); every field stays editable.
 Defect photos are separate high-resolution stills (about 8 MP, never above 10 MP, roughly 1.5-3 MB each), taken with the back camera;
 the live preview stays at 720p so detection stays fast. When the report is saved, the front camera takes a photo of the operator
 (the app switches cameras for about 2 seconds and then back). If that photo cannot be taken, the app asks before saving without it.

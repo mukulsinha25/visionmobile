@@ -40,8 +40,10 @@ function landing() {
   const menu = el('div', 'menu');
   menu.hidden = true;
   const bReports = el('button', '', '📋 Rejected parts');
-  bReports.onclick = () => void reportsScreen(show, landing);
-  void countReports().then((n) => { bReports.textContent = `📋 Rejected parts (${n})`; }).catch(() => {});
+  const bReports2 = el('button', 'reportsbtn', '📋 Rejected parts');
+  const openReports = () => void reportsScreen(show, landing);
+  bReports.onclick = openReports; bReports2.onclick = openReports;
+  void countReports().then((n) => { bReports.textContent = bReports2.textContent = `📋 Rejected parts (${n})`; }).catch(() => {});
   menu.append(bReports, el('p', 'privacy', 'Camera images are processed on this device and never uploaded. Rejection reports are saved on this device only. Voice input uses your browser\'s speech service.'));
   menuBtn.onclick = () => { menu.hidden = !menu.hidden; };
 
@@ -65,7 +67,7 @@ function landing() {
   }
   root.append(bar, menu);
   if (reason) root.append(el('p', 'error', reason));
-  root.append(grid);
+  root.append(grid, bReports2);
   show(root);
 }
 

@@ -4,7 +4,9 @@ export interface Report {
   createdAt: number;
   status: 'Rejected';
   partNumber: string;
-  reasonId: string;
+  /** One or more defect reasons. `reason` is the same list as text, kept for older readers. */
+  reasonIds: string[];
+  reasons: string[];
   reason: string;
   quantity: number;
   station: string;
@@ -45,7 +47,12 @@ async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBReq
 
 export const addReport = (r: Report) => tx<IDBValidKey>('readwrite', (s) => s.add(r));
 /** Older reports stored a single `photo`; expose them as `photos` too. */
-const normalize = (r: Report & { photo?: Blob }): Report => ({ ...r, photos: r.photos ?? (r.photo ? [r.photo] : []) });
+const normalize = (r: Report & { photo?: Blob; reasonId?: string }): Report => ({
+  ...r,
+  photos: r.photos ?? (r.photo ? [r.photo] : []),
+  reasonIds: r.reasonIds ?? (r.reasonId ? [r.reasonId] : []),
+  reasons: r.reasons ?? (r.reason ? [r.reason] : []),
+});
 export const listReports = async () =>
   (await tx<Report[]>('readonly', (s) => s.getAll())).map(normalize).sort((a, b) => b.createdAt - a.createdAt);
 export const deleteReport = (id: number) => tx<undefined>('readwrite', (s) => s.delete(id));
@@ -57,7 +64,7 @@ const csvCell = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
 export function reportsToCsv(reports: Report[]): Blob {
   const head = ['Report ID', 'Date and time', 'Status', 'Part number', 'Defect reason', 'Quantity', 'Station / line', 'Operator', 'Module', 'Defect photo files', 'Operator photo file', 'Voice transcript'];
   const rows = reports.map((r) => [
-    r.id ?? '', new Date(r.createdAt).toLocaleString(), r.status, r.partNumber, r.reason, r.quantity, r.station, r.operator,
+    r.id ?? '', new Date(r.createdAt).toLocaleString(), r.status, r.partNumber, r.reasons.join('; '), r.quantity, r.station, r.operator,
     r.module, photoNames(r).join('; '), operatorPhotoName(r), r.transcript,
   ]);
   const text = [head, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');

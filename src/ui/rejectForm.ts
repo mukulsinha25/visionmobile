@@ -17,7 +17,7 @@ export interface Shot {
 }
 
 /** What the operator typed or said so far, kept while they go back to take more photos. */
-export interface Draft { part: string; reasonId: string; qty: string; station: string; operator: string; transcript: string; }
+export interface Draft { part: string; reasonIds: string[]; qty: string; station: string; operator: string; transcript: string; }
 
 export interface Face { blob: Blob; thumb: Blob; }
 interface Options {
@@ -44,7 +44,7 @@ export function openRejectForm({ shots: initialShots, moduleName, draft, capture
     let transcript = draft?.transcript ?? '';
     const close = (result: FormResult['result']) => {
       recording?.stop(); sheet.remove();
-      resolve({ result, shots, draft: { part: part.value, reasonId, qty: qty.value, station: station.value, operator: operator.value, transcript } });
+      resolve({ result, shots, draft: { part: part.value, reasonIds: [...reasonIds], qty: qty.value, station: station.value, operator: operator.value, transcript } });
     };
 
     // ----- Photos -----
@@ -94,16 +94,16 @@ export function openRejectForm({ shots: initialShots, moduleName, draft, capture
     plus.onclick = () => { qty.value = String(Number(qty.value || 0) + 1); };
     qtyRow.append(minus, qty, plus);
 
-    let reasonId = '';
+    // Several reasons can apply to one part, so the chips toggle on and off.
+    const reasonIds = new Set<string>();
     const chips = el('div', 'chips');
     const chipEls = new Map<string, HTMLButtonElement>();
-    const setReason = (id: string) => {
-      reasonId = id;
-      chipEls.forEach((b, k) => b.classList.toggle('on', k === id));
-    };
+    const paintChips = () => chipEls.forEach((b, k) => { const on = reasonIds.has(k); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+    const toggleReason = (id: string) => { if (!reasonIds.delete(id)) reasonIds.add(id); paintChips(); };
+    const addReasons = (ids: string[]) => { ids.forEach((id) => reasonIds.add(id)); paintChips(); };
     for (const r of REASONS) {
       const b = el('button', 'chip', `${r.en} · ${r.hi}`);
-      b.onclick = () => setReason(r.id);
+      b.onclick = () => toggleReason(r.id);
       chipEls.set(r.id, b); chips.append(b);
     }
 
@@ -113,7 +113,7 @@ export function openRejectForm({ shots: initialShots, moduleName, draft, capture
       if (p.station) station.value = p.station;
       if (p.operator) operator.value = p.operator;
       if (p.quantity) qty.value = String(p.quantity);
-      if (p.reasonId) setReason(p.reasonId);
+      if (p.reasonIds) addReasons(p.reasonIds); // adds to what is already selected
     };
 
     // Two ways to talk: tap once to start and tap again to stop, or hold the button and release.
@@ -157,7 +157,7 @@ export function openRejectForm({ shots: initialShots, moduleName, draft, capture
     cancel.onclick = () => close('cancel');
     save.onclick = async () => {
       if (!shots.length) { err.textContent = 'Add at least one photo.'; return; }
-      if (!reasonId) { err.textContent = 'Choose a defect reason.'; return; }
+      if (!reasonIds.size) { err.textContent = 'Choose at least one defect reason.'; return; }
       if (!part.value.trim()) { err.textContent = 'Enter or scan the part number.'; return; }
       err.textContent = '';
       save.disabled = true;
@@ -170,12 +170,12 @@ export function openRejectForm({ shots: initialShots, moduleName, draft, capture
           save.disabled = false; return;
         }
       }
-      const reason = REASONS.find((r) => r.id === reasonId)!;
+      const picked = REASONS.filter((r) => reasonIds.has(r.id)); // in list order
       localStorage.setItem(LS_OPERATOR, operator.value.trim());
       localStorage.setItem(LS_STATION, station.value.trim());
       try {
         await addReport({
-          createdAt: Date.now(), status: 'Rejected', partNumber: part.value.trim().toUpperCase(), reasonId, reason: reason.en,
+          createdAt: Date.now(), status: 'Rejected', partNumber: part.value.trim().toUpperCase(), reasonIds: picked.map((r) => r.id), reasons: picked.map((r) => r.en), reason: picked.map((r) => r.en).join(', '),
           quantity: Math.max(1, Number(qty.value) || 1), station: station.value.trim(), operator: operator.value.trim(),
           module: moduleName, transcript, photos: shots.map((x) => x.blob), thumbs: shots.map((x) => x.thumb),
           ...(face ? { operatorPhoto: face.blob, operatorThumb: face.thumb } : {}),
@@ -185,13 +185,13 @@ export function openRejectForm({ shots: initialShots, moduleName, draft, capture
       } catch (e) { err.textContent = `Could not save: ${(e as Error).message}`; save.disabled = false; }
     };
 
-    card.append(voiceRow, heard, hint, field('Part number', part), el('div', 'label', 'Defect reason'), chips,
+    card.append(voiceRow, heard, hint, field('Part number', part), el('div', 'label', 'Defect reasons (select all that apply)'), chips,
       field('Quantity', qtyRow), field('Station / line', station), field('Operator', operator),
       ...(captureOperator ? [el('div', 'hint', 'When you save, the front camera takes a photo of the operator for the record. It is stored on this device with the report.')] : []), err,
       (() => { const r = el('div', 'actions'); r.append(cancel, save); return r; })());
     document.body.append(sheet);
     renderPhotos();
-    if (draft?.reasonId) setReason(draft.reasonId);
+    if (draft?.reasonIds?.length) addReasons(draft.reasonIds);
 
     // Look for a barcode in the photos (only where the browser supports it) if the part number is still empty.
     void (async () => {
