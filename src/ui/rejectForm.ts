@@ -61,7 +61,7 @@ export function openRejectForm({ shots: initialShots, moduleName, draft }: Optio
     // ----- Voice -----
     let lang = (localStorage.getItem(LS_LANG) as VoiceLang) || 'hi-IN';
     const voiceRow = el('div', 'voicerow');
-    const mic = el('button', 'mic', '🎤 Hold to speak');
+    const mic = el('button', 'mic', '🎤 Tap or hold to speak');
     const langBtn = el('button', 'lang', lang === 'hi-IN' ? 'हिंदी' : 'English');
     langBtn.onclick = () => {
       lang = lang === 'hi-IN' ? 'en-IN' : 'hi-IN';
@@ -109,21 +109,39 @@ export function openRejectForm({ shots: initialShots, moduleName, draft }: Optio
       if (p.reasonId) setReason(p.reasonId);
     };
 
-    // Push to talk: hold to record, release to stop. Using pointer events so touch and mouse both work.
-    const startTalk = (e: Event) => {
-      e.preventDefault();
-      if (recording) return;
-      mic.classList.add('live'); mic.textContent = '🎙 Listening… release when done';
+    // Two ways to talk: tap once to start and tap again to stop, or hold the button and release.
+    // A press longer than HOLD_MS counts as "hold", so releasing it stops; a short tap keeps listening.
+    const HOLD_MS = 600, MAX_MS = 25000;
+    let pressedAt = 0, stoppedByThisPress = false, maxTimer = 0;
+    const idleLabel = '🎤 Tap or hold to speak';
+    mic.textContent = idleLabel;
+    const stopTalk = () => recording?.stop();
+    const startTalk = () => {
+      let spoken = '';
+      mic.classList.add('live'); mic.textContent = '🎙 Listening… tap to stop';
       heard.textContent = '';
       recording = listen(lang, {
-        onText: (t, final) => { transcript = t; heard.textContent = `Heard: ${t}`; if (final) apply(t); },
+        onText: (t, final) => { spoken = t; heard.textContent = `Heard: ${t}`; if (final) apply(t); },
         onError: (m) => { heard.textContent = m; },
-        onEnd: () => { if (transcript) apply(transcript); recording = null; mic.classList.remove('live'); mic.textContent = '🎤 Hold to speak'; },
+        onEnd: () => {
+          clearTimeout(maxTimer);
+          if (spoken) { transcript = spoken; apply(spoken); }
+          recording = null; mic.classList.remove('live'); mic.textContent = idleLabel;
+        },
       });
+      maxTimer = window.setTimeout(stopTalk, MAX_MS); // never get stuck listening
     };
-    const stopTalk = () => recording?.stop();
-    mic.addEventListener('pointerdown', startTalk);
-    for (const ev of ['pointerup', 'pointerleave', 'pointercancel'] as const) mic.addEventListener(ev, stopTalk);
+    mic.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      pressedAt = Date.now();
+      if (recording) { stoppedByThisPress = true; stopTalk(); } else { stoppedByThisPress = false; startTalk(); }
+    });
+    const release = () => {
+      if (stoppedByThisPress) { stoppedByThisPress = false; return; }
+      if (recording && Date.now() - pressedAt > HOLD_MS) stopTalk();
+    };
+    mic.addEventListener('pointerup', release);
+    mic.addEventListener('pointercancel', release);
     mic.addEventListener('contextmenu', (e) => e.preventDefault());
 
     const err = el('div', 'error');
