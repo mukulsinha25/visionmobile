@@ -122,3 +122,8 @@ button.reject { background:#dc2626; color:#fff; flex:2; }
 .menu[hidden] { display:none; }
 .landing { padding-left:24px; padding-right:24px; }
 .landing .grid { gap:26px; }
+
+.facecap { position:fixed; inset:0; background:#000; z-index:80; display:flex; align-items:center; justify-content:center; }
+.facecap video { width:100%; height:100%; object-fit:cover; transform:scaleX(-1); }
+.facemsg { position:absolute; bottom:12%; left:0; right:0; text-align:center; color:#fff; font-size:22px; font-weight:700; text-shadow:0 1px 6px #000; }
+.rthumbs .faceimg { border-radius:99px; border:2px solid var(--accent); }

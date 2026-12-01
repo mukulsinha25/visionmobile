@@ -1,5 +1,5 @@
 import { el, download } from './dom';
-import { deleteReport, listReports, photoNames, reportsToCsv, type Report } from '../core/reports';
+import { deleteReport, listReports, operatorPhotoName, photoNames, reportsToCsv, type Report } from '../core/reports';
 
 export async function reportsScreen(show: (...n: Node[]) => void, back: () => void) {
   const root = el('div', 'landing');
@@ -39,17 +39,26 @@ function row(r: Report, refresh: () => void): HTMLElement {
   );
   if (r.transcript) info.append(el('div', 'meta', `Voice: ${r.transcript}`));
   // Thumbnails of every photo; tap one to view it full size.
+  // Small thumbnails are shown (older reports have none, so they fall back to the full photo); tapping opens the full photo.
   const thumbs = el('div', 'rthumbs');
-  for (const blob of r.photos) {
-    const img = el('img'); const url = URL.createObjectURL(blob); img.src = url; img.onload = () => URL.revokeObjectURL(url);
-    img.onclick = () => lightbox(blob);
+  r.photos.forEach((full, i) => {
+    const img = el('img'); const small = r.thumbs?.[i] ?? full;
+    const url = URL.createObjectURL(small); img.src = url; img.onload = () => URL.revokeObjectURL(url);
+    img.onclick = () => lightbox(full);
     thumbs.append(img);
+  });
+  if (r.operatorPhoto) {
+    const face = el('img', 'faceimg'); const small = r.operatorThumb ?? r.operatorPhoto;
+    const url = URL.createObjectURL(small); face.src = url; face.onload = () => URL.revokeObjectURL(url);
+    face.title = 'Operator photo'; face.onclick = () => lightbox(r.operatorPhoto!);
+    thumbs.append(face);
   }
   const actions = el('div', 'ractions');
-  const bPhoto = el('button', '', `⬇ Photos (${r.photos.length})`);
+  const bPhoto = el('button', '', `⬇ Photos (${r.photos.length + (r.operatorPhoto ? 1 : 0)})`);
   bPhoto.onclick = async () => {
     const names = photoNames(r);
     for (let i = 0; i < r.photos.length; i++) { download(r.photos[i], names[i]); await new Promise((res) => setTimeout(res, 300)); }
+    if (r.operatorPhoto) download(r.operatorPhoto, operatorPhotoName(r));
   };
   const bDel = el('button', '', '🗑 Delete');
   bDel.onclick = async () => { if (confirm('Delete this report?')) { await deleteReport(r.id!); refresh(); } };

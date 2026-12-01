@@ -1,3 +1,5 @@
+import { MAX_MP, TARGET_MP, normalizeStill } from './imaging';
+
 export type Facing = 'user' | 'environment';
 
 export class CameraError extends Error {
@@ -51,6 +53,69 @@ export class Camera {
       await this.track!.applyConstraints({ advanced: [{ torch: on } as MediaTrackConstraintSet] });
       return on;
     } catch { return false; }
+  }
+
+  /** True while a still photo is being taken; the preview loop should skip frames. */
+  busy = false;
+
+  /**
+   * Takes a high-resolution still (about 8 MP, never above 10 MP) from the active camera, separate from the 720p preview.
+   * Uses ImageCapture where available (Chrome/Android). Otherwise briefly asks the preview for a larger size (iOS Safari).
+   * Returns null if no still could be taken.
+   */
+  async takeStill(): Promise<{ blob: Blob; width: number; height: number } | null> {
+    const track = this.track;
+    if (!track || this.busy) return null;
+    this.busy = true;
+    try {
+      const raw = (await this.stillViaImageCapture(track)) ?? (await this.stillViaVideo(track));
+      return raw ? await normalizeStill(raw) : null;
+    } catch { return null; } finally { this.busy = false; }
+  }
+
+  private async stillViaImageCapture(track: MediaStreamTrack): Promise<Blob | null> {
+    type Range = { min?: number; max?: number; step?: number };
+    const IC = (window as unknown as { ImageCapture?: new (t: MediaStreamTrack) => {
+      getPhotoCapabilities(): Promise<{ imageWidth?: Range; imageHeight?: Range }>;
+      takePhoto(o?: { imageWidth?: number; imageHeight?: number }): Promise<Blob>;
+    } }).ImageCapture;
+    if (!IC) return null;
+    try {
+      const ic = new IC(track);
+      const caps = await ic.getPhotoCapabilities();
+      const mw = caps.imageWidth?.max, mh = caps.imageHeight?.max;
+      const opts: { imageWidth?: number; imageHeight?: number } = {};
+      if (mw && mh) {
+        // Full sensor size if it is at most the target; otherwise scale down to the target, keeping the aspect ratio.
+        const k = Math.min(1, Math.sqrt((TARGET_MP * 1e6) / (mw * mh)));
+        const snap = (v: number, r: Range | undefined, max: number) => {
+          const step = r?.step || 1;
+          return Math.min(max, Math.max(r?.min ?? 1, Math.round((v * k) / step) * step));
+        };
+        opts.imageWidth = snap(mw, caps.imageWidth, mw);
+        opts.imageHeight = snap(mh, caps.imageHeight, mh);
+        if ((opts.imageWidth * opts.imageHeight) / 1e6 > MAX_MP) return null; // should not happen, fall back
+      }
+      return await ic.takePhoto(opts);
+    } catch { return null; }
+  }
+
+  private async stillViaVideo(track: MediaStreamTrack): Promise<Blob | null> {
+    const v = this.video;
+    const before = { w: v.videoWidth, h: v.videoHeight };
+    try {
+      // 3840x2160 is 8.3 MP. Ask for it for a moment, grab one frame, then go back to the preview size.
+      await track.applyConstraints({ width: { ideal: 3840 }, height: { ideal: 2160 } });
+      const t0 = performance.now();
+      while (v.videoWidth === before.w && performance.now() - t0 < 1500) await new Promise((r) => setTimeout(r, 60));
+      await new Promise((r) => setTimeout(r, 150)); // let the first full-size frame arrive
+      const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
+      c.getContext('2d')!.drawImage(v, 0, 0);
+      const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', 0.9));
+      c.width = c.height = 0;
+      return blob;
+    } catch { return null; }
+    finally { try { await track.applyConstraints({ width: { ideal: 1280 }, height: { ideal: 720 } }); } catch { /* keep going */ } }
   }
 
   stop() {

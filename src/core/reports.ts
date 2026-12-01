@@ -11,8 +11,13 @@ export interface Report {
   operator: string;
   module: string;
   transcript: string;
-  /** One or more photos of the same rejected part. */
+  /** One or more photos of the same rejected part (about 8 MP each). */
   photos: Blob[];
+  /** Small versions of `photos` for lists. Older reports do not have them. */
+  thumbs?: Blob[];
+  /** Photo of the operator, taken with the front camera when the report was saved. Missing if it could not be taken. */
+  operatorPhoto?: Blob;
+  operatorThumb?: Blob;
 }
 
 const DB = 'visionkit';
@@ -50,13 +55,15 @@ const csvCell = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
 
 /** CSV with a UTF-8 BOM so Excel shows Hindi text correctly. */
 export function reportsToCsv(reports: Report[]): Blob {
-  const head = ['Report ID', 'Date and time', 'Status', 'Part number', 'Defect reason', 'Quantity', 'Station / line', 'Operator', 'Module', 'Photo file', 'Voice transcript'];
+  const head = ['Report ID', 'Date and time', 'Status', 'Part number', 'Defect reason', 'Quantity', 'Station / line', 'Operator', 'Module', 'Defect photo files', 'Operator photo file', 'Voice transcript'];
   const rows = reports.map((r) => [
     r.id ?? '', new Date(r.createdAt).toLocaleString(), r.status, r.partNumber, r.reason, r.quantity, r.station, r.operator,
-    r.module, photoNames(r).join('; '), r.transcript,
+    r.module, photoNames(r).join('; '), operatorPhotoName(r), r.transcript,
   ]);
   const text = [head, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
   return new Blob(['\ufeff' + text], { type: 'text/csv;charset=utf-8' });
 }
 
 export const photoNames = (r: Report) => r.photos.map((_, i) => `reject-${r.id ?? 'new'}-${i + 1}.jpg`);
+
+export const operatorPhotoName = (r: Report) => (r.operatorPhoto ? `operator-${r.id ?? 'new'}.jpg` : '');

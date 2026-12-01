@@ -5,7 +5,8 @@ import { PerfMonitor } from './core/perf';
 import { formatBytes } from './core/download';
 import type { ModuleEntry, VisionModule } from './core/module';
 import { countReports } from './core/reports';
-import { openRejectForm, type Draft, type Shot } from './ui/rejectForm';
+import { openRejectForm, type Draft, type Face, type Shot } from './ui/rejectForm';
+import { makeThumb, normalizeStill } from './core/imaging';
 import { reportsScreen } from './ui/reportsScreen';
 
 const app = document.getElementById('app')!;
@@ -211,7 +212,7 @@ async function cameraScreen(mod: VisionModule) {
     shotStrip.replaceChildren();
     shots.forEach((sh, i) => {
       const w = el('div', 'ph');
-      const img = el('img'); const url = URL.createObjectURL(sh.blob); img.src = url; img.onload = () => URL.revokeObjectURL(url);
+      const img = el('img'); const url = URL.createObjectURL(sh.thumb); img.src = url; img.onload = () => URL.revokeObjectURL(url);
       const x = el('button', 'phx', '×'); x.setAttribute('aria-label', `Remove photo ${i + 1}`);
       x.onclick = () => { shots.splice(i, 1); renderBar(); };
       w.append(img, x); shotStrip.append(w);
@@ -231,20 +232,68 @@ async function cameraScreen(mod: VisionModule) {
   bReject.onclick = enterReject;
   bCancelReject.onclick = exitReject;
   bCapture.onclick = async () => {
-    if (shots.length >= MAX_SHOTS || video.readyState < 2) return;
-    const blob = await new Promise<Blob | null>((r) => composeSnapshot().toBlob(r, 'image/jpeg', 0.88));
-    if (!blob) return;
-    const raw = document.createElement('canvas');
-    raw.width = video.videoWidth; raw.height = video.videoHeight;
-    raw.getContext('2d')!.drawImage(video, 0, 0);
-    shots.push({ blob, frame: raw });
-    const flash = el('div', 'flash'); stage.append(flash); setTimeout(() => flash.remove(), 120);
-    renderBar();
+    if (shots.length >= MAX_SHOTS || video.readyState < 2 || cam.busy) return;
+    bCapture.disabled = true;
+    const label = bCapture.textContent;
+    bCapture.textContent = 'Capturing…';
+    try {
+      // Raw preview frame: used for barcode lookup and as a fallback photo.
+      const raw = document.createElement('canvas');
+      raw.width = video.videoWidth; raw.height = video.videoHeight;
+      raw.getContext('2d')!.drawImage(video, 0, 0);
+      // Defect photo: a separate high-resolution still (about 8 MP, never above 10 MP).
+      let blob: Blob | null = (await cam.takeStill())?.blob ?? null;
+      if (!blob) {
+        // The browser could not deliver a still; use the preview frame so the report is not blocked.
+        blob = await new Promise<Blob | null>((r) => raw.toBlob(r, 'image/jpeg', 0.9));
+        if (blob) hud.textContent = 'Photo saved at preview resolution (high-res not supported here)';
+      }
+      if (!blob) return;
+      shots.push({ blob, thumb: await makeThumb(blob), frame: raw });
+      const flash = el('div', 'flash'); stage.append(flash); setTimeout(() => flash.remove(), 120);
+    } finally {
+      bCapture.textContent = label;
+      renderBar();
+    }
+  };
+  /**
+   * Front-camera photo of the operator. Most phones cannot run two cameras at once, so the back camera is stopped,
+   * the front camera takes the photo after a short countdown, then the back camera is started again.
+   */
+  const captureOperatorFace = async (): Promise<Face | null> => {
+    const prevFacing = cam.facing;
+    flipping = true;
+    cam.stop();
+    const box = el('div', 'facecap');
+    const v = el('video'); v.setAttribute('playsinline', ''); v.muted = true;
+    const msg = el('div', 'facemsg', 'Look at the front camera');
+    box.append(v, msg);
+    document.body.append(box);
+    let stream: MediaStream | null = null;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'user' }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+      v.srcObject = stream;
+      await v.play();
+      for (let n = 3; n >= 1; n--) { msg.textContent = `Look at the front camera… ${n}`; await new Promise((r) => setTimeout(r, 700)); }
+      const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
+      c.getContext('2d')!.drawImage(v, 0, 0);
+      const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', 0.85));
+      if (!blob) return null;
+      const out = { blob: (await normalizeStill(blob)).blob, thumb: await makeThumb(c) };
+      c.width = c.height = 0;
+      return out;
+    } catch { return null; }
+    finally {
+      stream?.getTracks().forEach((t) => t.stop());
+      box.remove();
+      try { await startCam(prevFacing); } catch (e) { hud.textContent = (e as Error).message; }
+      flipping = false;
+    }
   };
   bDone.onclick = async () => {
     if (!shots.length) return;
     paused = true; video.pause(); // freeze while filling in the form
-    const r = await openRejectForm({ shots, moduleName: mod.metadata.name, draft });
+    const r = await openRejectForm({ shots, moduleName: mod.metadata.name, draft, captureOperator: captureOperatorFace });
     shots = r.shots; draft = r.draft;
     if (!bPause.textContent?.startsWith('▶')) { paused = false; void video.play(); }
     if (r.result === 'saved') { exitReject(); hud.textContent = 'Saved as Rejected'; }
@@ -259,7 +308,7 @@ async function cameraScreen(mod: VisionModule) {
   const MIN_FRAME_MS = 70; // cap near 14 FPS to limit heat and memory churn
   const tick = async () => {
     while (running) {
-      if (paused || document.hidden || video.readyState < 2 || flipping) { await new Promise((r) => setTimeout(r, 50)); continue; }
+      if (paused || document.hidden || video.readyState < 2 || flipping || cam.busy) { await new Promise((r) => setTimeout(r, 50)); continue; }
       const t0 = performance.now();
       try {
         last = await mod.infer(video);

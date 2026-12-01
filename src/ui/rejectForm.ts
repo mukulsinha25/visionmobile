@@ -8,8 +8,10 @@ const LS_STATION = 'visionkit.station';
 const LS_LANG = 'visionkit.voiceLang';
 
 export interface Shot {
-  /** Annotated image saved with the report. */
+  /** Full-size photo (about 8 MP) saved with the report. */
   blob: Blob;
+  /** Small version for the strips and lists. */
+  thumb: Blob;
   /** Frame without overlays, used to look for a barcode. */
   frame: HTMLCanvasElement;
 }
@@ -17,7 +19,12 @@ export interface Shot {
 /** What the operator typed or said so far, kept while they go back to take more photos. */
 export interface Draft { part: string; reasonId: string; qty: string; station: string; operator: string; transcript: string; }
 
-interface Options { shots: Shot[]; moduleName: string; draft?: Draft; }
+export interface Face { blob: Blob; thumb: Blob; }
+interface Options {
+  shots: Shot[]; moduleName: string; draft?: Draft;
+  /** Switches to the front camera, takes the operator's photo and switches back. Null if it could not be taken. */
+  captureOperator?: () => Promise<Face | null>;
+}
 export interface FormResult { result: 'saved' | 'cancel' | 'more'; shots: Shot[]; draft: Draft; }
 
 async function scanBarcode(frame: HTMLCanvasElement): Promise<string | null> {
@@ -27,7 +34,7 @@ async function scanBarcode(frame: HTMLCanvasElement): Promise<string | null> {
 }
 
 /** Opens the rejection form. Resolves with how it was closed. */
-export function openRejectForm({ shots: initialShots, moduleName, draft }: Options): Promise<FormResult> {
+export function openRejectForm({ shots: initialShots, moduleName, draft, captureOperator }: Options): Promise<FormResult> {
   return new Promise((resolve) => {
     const shots = [...initialShots];
     const sheet = el('div', 'sheet');
@@ -47,7 +54,7 @@ export function openRejectForm({ shots: initialShots, moduleName, draft }: Optio
       strip.replaceChildren();
       shots.forEach((sh, i) => {
         const w = el('div', 'ph');
-        const img = el('img'); const url = URL.createObjectURL(sh.blob); img.src = url; img.onload = () => URL.revokeObjectURL(url);
+        const img = el('img'); const url = URL.createObjectURL(sh.thumb); img.src = url; img.onload = () => URL.revokeObjectURL(url);
         const x = el('button', 'phx', '×'); x.setAttribute('aria-label', `Remove photo ${i + 1}`);
         x.onclick = () => { shots.splice(i, 1); renderPhotos(); };
         w.append(img, x); strip.append(w);
@@ -152,7 +159,17 @@ export function openRejectForm({ shots: initialShots, moduleName, draft }: Optio
       if (!shots.length) { err.textContent = 'Add at least one photo.'; return; }
       if (!reasonId) { err.textContent = 'Choose a defect reason.'; return; }
       if (!part.value.trim()) { err.textContent = 'Enter or scan the part number.'; return; }
+      err.textContent = '';
       save.disabled = true;
+      recording?.stop();
+      // Operator photo with the front camera (the app switches cameras and back).
+      let face: Face | null = null;
+      if (captureOperator) {
+        face = await captureOperator();
+        if (!face && !confirm('The operator photo could not be taken (front camera unavailable or blocked). Save the rejection without it?')) {
+          save.disabled = false; return;
+        }
+      }
       const reason = REASONS.find((r) => r.id === reasonId)!;
       localStorage.setItem(LS_OPERATOR, operator.value.trim());
       localStorage.setItem(LS_STATION, station.value.trim());
@@ -160,14 +177,17 @@ export function openRejectForm({ shots: initialShots, moduleName, draft }: Optio
         await addReport({
           createdAt: Date.now(), status: 'Rejected', partNumber: part.value.trim().toUpperCase(), reasonId, reason: reason.en,
           quantity: Math.max(1, Number(qty.value) || 1), station: station.value.trim(), operator: operator.value.trim(),
-          module: moduleName, transcript, photos: shots.map((x) => x.blob),
+          module: moduleName, transcript, photos: shots.map((x) => x.blob), thumbs: shots.map((x) => x.thumb),
+          ...(face ? { operatorPhoto: face.blob, operatorThumb: face.thumb } : {}),
         });
+        void navigator.storage?.persist?.(); // ask the browser not to evict saved reports
         close('saved');
       } catch (e) { err.textContent = `Could not save: ${(e as Error).message}`; save.disabled = false; }
     };
 
     card.append(voiceRow, heard, hint, field('Part number', part), el('div', 'label', 'Defect reason'), chips,
-      field('Quantity', qtyRow), field('Station / line', station), field('Operator', operator), err,
+      field('Quantity', qtyRow), field('Station / line', station), field('Operator', operator),
+      ...(captureOperator ? [el('div', 'hint', 'When you save, the front camera takes a photo of the operator for the record. It is stored on this device with the report.')] : []), err,
       (() => { const r = el('div', 'actions'); r.append(cancel, save); return r; })());
     document.body.append(sheet);
     renderPhotos();
