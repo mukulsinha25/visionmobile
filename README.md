@@ -8,8 +8,8 @@ Manufacturing vision AI that runs entirely in your phone's browser. No video or 
 
 | Module | Status | Accuracy |
 |---|---|---|
-| Object Detection (YOLO11n or YOLO11m, COCO; user chooses) | Ready | See [model card](src/modules/object-detection/MODEL_CARD.md). Not yet measured at 320 px. |
-| PPE Compliance (YOLOv8 n/s/m, SH17; user chooses) | Beta | mAP50 0.62 (n), 0.74 (s), 0.79 (m) on 6 classes at 416 px. Misses many items; see [model card](src/modules/ppe/MODEL_CARD.md). **Dataset is non-commercial.** |
+| Object Detection (YOLO11m fp16, COCO) | Ready | See [model card](src/modules/object-detection/MODEL_CARD.md). Not yet measured at 320 px. |
+| PPE Compliance (YOLOv8m, SH17) | Beta | mAP50 0.79 on 6 classes at 416 px (YOLOv8n and s scored 0.62 and 0.74; they are hidden in the app). Misses many items; see [model card](src/modules/ppe/MODEL_CARD.md). **Dataset is non-commercial.** |
 
 More modules are planned (Pose, Code Reader, Fire & Smoke, Surface Defect).
 

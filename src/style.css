@@ -1,10 +1,10 @@
-:root { --bg:#0f172a; --card:#1e293b; --fg:#f1f5f9; --muted:#94a3b8; --accent:#38bdf8; color-scheme: dark; }
+:root { --bg:#f3f5fb; --card:#ffffff; --fg:#111827; --muted:#6b7280; --accent:#2563eb; --btn:#e5e7eb; --btn-active:#d1d5db; color-scheme: light; }
 * { box-sizing: border-box; }
 html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:16px/1.4 system-ui,-apple-system,sans-serif; }
 #app { min-height:100dvh; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-button { font:inherit; color:inherit; background:#334155; border:0; border-radius:12px; padding:12px 16px; min-height:44px; }
-button:active { background:#475569; }
-button.primary { background:var(--accent); color:#04202e; font-weight:600; }
+button { font:inherit; color:inherit; background:var(--btn); border:0; border-radius:12px; padding:12px 16px; min-height:44px; }
+button:active { background:var(--btn-active); }
+button.primary { background:var(--accent); color:#fff; font-weight:600; }
 .landing { max-width:720px; margin:0 auto; padding:20px 16px 40px; }
 .landing h1 { margin:8px 0 4px; font-size:28px; }
 .landing p.sub { margin:0 0 20px; color:var(--muted); }
@@ -23,7 +23,7 @@ button.primary { background:var(--accent); color:#04202e; font-weight:600; }
 .bar { width:min(320px,80vw); height:10px; background:#334155; border-radius:99px; overflow:hidden; }
 .bar > div { height:100%; width:0; background:var(--accent); transition:width .1s; }
 .error { color:#fca5a5; max-width:360px; }
-.camera { position:relative; height:100dvh; display:flex; flex-direction:column; background:#000; }
+.camera { --bg:#0f172a; --card:#1e293b; --fg:#f1f5f9; --muted:#94a3b8; --btn:#334155; --btn-active:#475569; color:var(--fg); position:relative; height:100dvh; display:flex; flex-direction:column; background:#000; }
 .stagewrap { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; position:relative; }
 .stage { position:relative; background:#000; }
 .stage video, .stage canvas { position:absolute; inset:0; width:100%; height:100%; }
@@ -91,3 +91,34 @@ button.reject { background:#dc2626; color:#fff; flex:2; }
 @media (orientation: landscape) and (max-height: 500px) {
   .rejectbar { position:absolute; left:0; right:calc(96px + env(safe-area-inset-right)); bottom:0; z-index:6; background:rgba(15,23,42,.88); }
 }
+
+/* ---- Light theme details and landing page ---- */
+.bar { background:#d1d5db; }
+.error { color:#dc2626; }
+.camera .error { color:#fca5a5; }
+.heard { color:#b45309; }
+.field input { border-color:#d1d5db; }
+.chip.on { color:#fff; }
+.mic, .phx { color:#fff; }
+.badge.ready { background:#dcfce7; color:#166534; }
+.badge.beta { background:#fef3c7; color:#92400e; }
+.badge.demo { background:#ede9fe; color:#5b21b6; }
+.topbar { display:flex; align-items:center; gap:12px; margin-bottom:20px; }
+.menubtn { width:48px; height:48px; padding:0; font-size:22px; border-radius:14px; background:#e3e7f1; }
+.logo { width:32px; height:32px; border-radius:8px; }
+.apptitle { font-size:20px; font-weight:600; }
+.menu { background:var(--card); border-radius:16px; padding:12px; margin:-8px 0 16px; box-shadow:0 4px 16px rgba(17,24,39,.12); display:flex; flex-direction:column; gap:8px; }
+.menu .privacy { margin:4px 4px 0; }
+.landing .grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:16px; }
+.tile { display:flex; flex-direction:column; align-items:flex-start; gap:4px; text-align:left; width:100%; min-height:210px; padding:20px 16px 16px; border-radius:28px; background:var(--card); box-shadow:0 0 0 8px rgba(37,99,235,.07), 0 6px 18px rgba(17,24,39,.08); }
+.tile:active { background:#eef2ff; }
+.tile:disabled { opacity:.5; }
+.tilebadge { width:52px; height:52px; border-radius:16px; display:flex; align-items:center; justify-content:center; font-size:26px; margin-bottom:14px; }
+.tilemeta { color:var(--muted); font-size:13px; }
+.tilename { font-weight:700; font-size:20px; line-height:1.2; }
+.tiledesc { color:var(--muted); font-size:13px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.tile .badge { margin-top:auto; }
+.landing { padding-top:16px; }
+.menu[hidden] { display:none; }
+.landing { padding-left:24px; padding-right:24px; }
+.landing .grid { gap:26px; }

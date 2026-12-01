@@ -28,30 +28,43 @@ function unsupportedReason(): string | null {
 
 function landing() {
   const root = el('div', 'landing');
-  root.append(el('h1', '', 'VisionKit'), el('p', 'sub', 'Manufacturing vision AI that runs on your phone. Pick a module.'));
+
+  // Top bar: menu button, logo, title
+  const bar = el('div', 'topbar');
+  const menuBtn = el('button', 'menubtn', '☰');
+  menuBtn.setAttribute('aria-label', 'Menu');
+  const logo = el('img', 'logo'); logo.src = `${import.meta.env.BASE_URL}icon.svg`; logo.alt = '';
+  bar.append(menuBtn, logo, el('span', 'apptitle', 'VisionKit'));
+
+  const menu = el('div', 'menu');
+  menu.hidden = true;
+  const bReports = el('button', '', '📋 Rejected parts');
+  bReports.onclick = () => void reportsScreen(show, landing);
+  void countReports().then((n) => { bReports.textContent = `📋 Rejected parts (${n})`; }).catch(() => {});
+  menu.append(bReports, el('p', 'privacy', 'Camera images are processed on this device and never uploaded. Rejection reports are saved on this device only. Voice input uses your browser\'s speech service.'));
+  menuBtn.onclick = () => { menu.hidden = !menu.hidden; };
+
   const reason = unsupportedReason();
-  if (reason) root.append(el('p', 'error', reason));
   const grid = el('div', 'grid');
   for (const entry of registry) {
     const m = entry.metadata;
-    const variants = m.variants ?? [{ id: '', label: 'Start', hint: '', sizeBytes: m.sizeBytes }];
-    const card = el('div', 'card');
-    card.append(el('span', 'icon', m.icon), el('span', 'name', m.name), el('span', 'desc', m.description),
-      el('span', `badge ${m.maturity}`, BADGES[m.maturity]));
-    for (const v of variants) {
-      const b = el('button', 'variant');
-      b.append(el('span', 'vlabel', v.label), el('span', 'meta', `${v.hint ? v.hint + ' · ' : ''}${formatBytes(v.sizeBytes)} download`));
-      b.disabled = !!reason;
-      b.onclick = () => open(entry, v.id || undefined, v.sizeBytes, v.id ? v.label : m.name);
-      card.append(b);
-    }
-    card.append(el('span', 'meta', 'Cached for offline use after first download'));
+    const card = el('button', 'tile');
+    const badge = el('span', 'tilebadge', m.icon);
+    badge.style.background = m.accent ?? '#2563eb';
+    card.append(
+      badge,
+      el('span', 'tilemeta', `1 model · ${formatBytes(m.sizeBytes)}`),
+      el('span', 'tilename', m.name),
+      el('span', 'tiledesc', m.description),
+      el('span', `badge ${m.maturity}`, BADGES[m.maturity]),
+    );
+    card.disabled = !!reason;
+    card.onclick = () => open(entry, undefined, m.sizeBytes, m.name);
     grid.append(card);
   }
-  const bReports = el('button', 'openreports', '📋 Rejected parts');
-  bReports.onclick = () => void reportsScreen(show, landing);
-  void countReports().then((n) => { bReports.textContent = `📋 Rejected parts (${n})`; }).catch(() => {});
-  root.append(grid, bReports, el('p', 'privacy', 'Camera images are processed on this device and never uploaded. Rejection reports are saved on this device only. Voice input uses your browser\'s speech service.'));
+  root.append(bar, menu);
+  if (reason) root.append(el('p', 'error', reason));
+  root.append(grid);
   show(root);
 }
 

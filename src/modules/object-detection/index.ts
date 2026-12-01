@@ -8,11 +8,14 @@ const CONF = 0.35;
 const IOU = 0.45;
 
 interface Variant extends ModelVariant { file: string; }
+// Only DEFAULT_VARIANT is offered in the UI. The others stay defined so they can be switched back on (see `variants` below).
 const VARIANTS: Variant[] = [
   { id: 'n', label: 'Fast · YOLO11n', hint: 'Best for most phones', sizeBytes: 10_615_287, file: `yolo11n-coco-${INPUT}.onnx` },
   { id: 'm', label: 'Accurate · YOLO11m', hint: 'Slower; high-end phones only', sizeBytes: 40_344_089, file: `yolo11m-coco-${INPUT}-fp16.onnx` },
   { id: 'm32', label: 'Accurate · YOLO11m (full precision)', hint: 'Largest; use if fp16 misbehaves on your device', sizeBytes: 80_547_497, file: `yolo11m-coco-${INPUT}.onnx` },
 ];
+
+const DEFAULT_VARIANT = VARIANTS.find((v) => v.id === 'm')!;
 
 export interface Detection { x: number; y: number; w: number; h: number; score: number; cls: number; }
 export interface DetectionResult { detections: Detection[]; frameW: number; frameH: number; }
@@ -23,8 +26,9 @@ const metadata: ModuleMetadata = {
   icon: '🔍',
   description: 'Detects 80 everyday object types (people, vehicles, tools, bottles…).',
   maturity: 'ready',
-  sizeBytes: VARIANTS[0].sizeBytes,
-  variants: VARIANTS.map(({ file: _f, ...v }) => v),
+  sizeBytes: DEFAULT_VARIANT.sizeBytes,
+  accent: '#2563eb',
+  // To offer a model choice again, add: variants: VARIANTS.map(({ file: _f, ...v }) => v),
 };
 
 function iou(a: Detection, b: Detection): number {
@@ -135,5 +139,5 @@ class ObjectDetection implements VisionModule<DetectionResult> {
 
 export const objectDetectionEntry: ModuleEntry = {
   metadata,
-  create: async (variantId) => new ObjectDetection(VARIANTS.find((v) => v.id === variantId) ?? VARIANTS[0]),
+  create: async (variantId) => new ObjectDetection(VARIANTS.find((v) => v.id === variantId) ?? DEFAULT_VARIANT),
 };

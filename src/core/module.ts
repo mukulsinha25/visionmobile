@@ -9,6 +9,8 @@ export interface ModuleMetadata {
   /** Approximate download size in bytes, shown before download. */
   sizeBytes: number;
   note?: string;
+  /** Card badge color on the landing page. */
+  accent?: string;
   /** Optional model choices shown on the card; the first is the default. */
   variants?: ModelVariant[];
 }

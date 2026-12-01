@@ -5,11 +5,13 @@ import { assess, PPE_ITEMS, type PersonStatus, type PpeItem } from './assess';
 
 const INPUT = 416;
 interface Variant extends ModelVariant { file: string; label2: string; }
+// Only DEFAULT_VARIANT is offered in the UI. The others stay defined so they can be switched back on (see `variants` below).
 const VARIANTS: Variant[] = [
   { id: 'n', label: 'Fast · YOLOv8n', label2: 'YOLOv8n', hint: 'Lowest accuracy (mAP50 0.62)', sizeBytes: 12_181_340, file: `yolov8n-sh17-${INPUT}.onnx` },
   { id: 's', label: 'Balanced · YOLOv8s', label2: 'YOLOv8s', hint: 'Better (mAP50 0.74), about 3x slower', sizeBytes: 22_346_088, file: `yolov8s-sh17-${INPUT}-fp16.onnx` },
   { id: 'm', label: 'Accurate · YOLOv8m', label2: 'YOLOv8m', hint: 'Best (mAP50 0.79); high-end phones only', sizeBytes: 51_794_165, file: `yolov8m-sh17-${INPUT}-fp16.onnx` },
 ];
+const DEFAULT_VARIANT = VARIANTS.find((v) => v.id === 'm')!;
 // SH17 class ids (official sh17.yaml order) for: person, helmet, vest, gloves, glasses, mask. Must match PPE_CLASSES order.
 const SH17_IDS = [0, 10, 16, 9, 8, 5];
 const STORAGE_KEY = 'visionkit.ppe.required';
@@ -18,10 +20,11 @@ const metadata: ModuleMetadata = {
   id: 'ppe',
   name: 'PPE Compliance',
   icon: '🦺',
-  description: 'Checks each person for helmet, vest, gloves, glasses and mask. Choose what is required with the gear button.',
+  description: 'Checks each person for helmet, vest, gloves, glasses and mask. Pick what is required in Settings.',
   maturity: 'beta',
-  sizeBytes: VARIANTS[0].sizeBytes,
-  variants: VARIANTS.map(({ file: _f, label2: _l, ...v }) => v),
+  sizeBytes: DEFAULT_VARIANT.sizeBytes,
+  accent: '#ea580c',
+  // To offer a model choice again, add: variants: VARIANTS.map(({ file: _f, label2: _l, ...v }) => v),
 };
 
 export interface PpeResult { boxes: Box[]; people: PersonStatus[]; frameW: number; frameH: number; }
@@ -113,4 +116,4 @@ class Ppe implements VisionModule<PpeResult> {
   dispose() { this.runner.dispose(); }
 }
 
-export const ppeEntry: ModuleEntry = { metadata, create: async (variantId) => new Ppe(VARIANTS.find((v) => v.id === variantId) ?? VARIANTS[0]) };
+export const ppeEntry: ModuleEntry = { metadata, create: async (variantId) => new Ppe(VARIANTS.find((v) => v.id === variantId) ?? DEFAULT_VARIANT) };
