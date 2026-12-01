@@ -9,6 +9,15 @@ export interface ModuleMetadata {
   /** Approximate download size in bytes, shown before download. */
   sizeBytes: number;
   note?: string;
+  /** Optional model choices shown on the card; the first is the default. */
+  variants?: ModelVariant[];
+}
+
+export interface ModelVariant {
+  id: string;
+  label: string;
+  hint: string;
+  sizeBytes: number;
 }
 
 export interface LoadProgress {
@@ -29,11 +38,13 @@ export interface VisionModule<R = unknown> {
   draw(ctx: CanvasRenderingContext2D, results: R, opts: DrawOptions): void;
   /** Execution backend in use after load, for display. */
   backend?: string;
+  /** Label of the model variant in use, for display. */
+  variantLabel?: string;
   dispose?(): void;
 }
 
 export interface ModuleEntry {
   metadata: ModuleMetadata;
   /** Lazy import so a module's code and model are only fetched when selected. */
-  create: () => Promise<VisionModule<any>>;
+  create: (variantId?: string) => Promise<VisionModule<any>>;
 }

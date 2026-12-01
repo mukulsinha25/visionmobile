@@ -1,4 +1,4 @@
-import type { DrawOptions, Frame, LoadProgress, ModuleEntry, ModuleMetadata, VisionModule } from '../../core/module';
+import type { DrawOptions, Frame, LoadProgress, ModelVariant, ModuleEntry, ModuleMetadata, VisionModule } from '../../core/module';
 import { fetchWithProgress } from '../../core/download';
 import { createSession, ort, type Backend } from '../../core/ort';
 import { COCO_LABELS } from './labels';
@@ -6,7 +6,13 @@ import { COCO_LABELS } from './labels';
 const INPUT = 320;
 const CONF = 0.35;
 const IOU = 0.45;
-const MODEL_URL = `${import.meta.env.BASE_URL}models/yolo11n-coco-${INPUT}.onnx`;
+
+interface Variant extends ModelVariant { file: string; }
+const VARIANTS: Variant[] = [
+  { id: 'n', label: 'Fast · YOLO11n', hint: 'Best for most phones', sizeBytes: 10_615_287, file: `yolo11n-coco-${INPUT}.onnx` },
+  { id: 'm', label: 'Accurate · YOLO11m', hint: 'Slower; high-end phones only', sizeBytes: 40_344_089, file: `yolo11m-coco-${INPUT}-fp16.onnx` },
+  { id: 'm32', label: 'Accurate · YOLO11m (full precision)', hint: 'Largest; use if fp16 misbehaves on your device', sizeBytes: 80_547_497, file: `yolo11m-coco-${INPUT}.onnx` },
+];
 
 export interface Detection { x: number; y: number; w: number; h: number; score: number; cls: number; }
 export interface DetectionResult { detections: Detection[]; frameW: number; frameH: number; }
@@ -17,7 +23,8 @@ const metadata: ModuleMetadata = {
   icon: '🔍',
   description: 'Detects 80 everyday object types (people, vehicles, tools, bottles…).',
   maturity: 'ready',
-  sizeBytes: 10_615_287,
+  sizeBytes: VARIANTS[0].sizeBytes,
+  variants: VARIANTS.map(({ file: _f, ...v }) => v),
 };
 
 function iou(a: Detection, b: Detection): number {
@@ -38,17 +45,22 @@ function nms(dets: Detection[]): Detection[] {
 }
 
 class ObjectDetection implements VisionModule<DetectionResult> {
-  metadata = metadata;
+  metadata: ModuleMetadata = metadata;
   backend: Backend | undefined;
+  variantLabel: string;
   private session!: ort.InferenceSession;
   private canvas = document.createElement('canvas');
   private cctx = this.canvas.getContext('2d', { willReadFrequently: true })!;
   private input = new Float32Array(3 * INPUT * INPUT);
 
-  constructor() { this.canvas.width = this.canvas.height = INPUT; }
+  constructor(private variant: Variant) {
+    this.canvas.width = this.canvas.height = INPUT;
+    this.variantLabel = variant.label.split('·').pop()!.trim();
+  }
 
   async load(onProgress: LoadProgress) {
-    const buf = await fetchWithProgress(MODEL_URL, onProgress, metadata.sizeBytes);
+    const url = `${import.meta.env.BASE_URL}models/${this.variant.file}`;
+    const buf = await fetchWithProgress(url, onProgress, this.variant.sizeBytes);
     const { session, backend } = await createSession(buf);
     this.session = session;
     this.backend = backend;
@@ -71,10 +83,13 @@ class ObjectDetection implements VisionModule<DetectionResult> {
       t[plane + i] = px[p + 1] / 255;
       t[2 * plane + i] = px[p + 2] / 255;
     }
-    const out = await this.session.run({ [this.session.inputNames[0]]: new ort.Tensor('float32', t, [1, 3, INPUT, INPUT]) });
+    const inTensor = new ort.Tensor('float32', t, [1, 3, INPUT, INPUT]);
+    const out = await this.session.run({ [this.session.inputNames[0]]: inTensor });
     const o = out[this.session.outputNames[0]];
-    const data = o.data as Float32Array;
+    const data = (o.data as Float32Array).slice(); // copy, then free the runtime-owned tensors
     const [, nAttr, nBox] = o.dims as number[]; // [1, 4+nc, N]
+    inTensor.dispose();
+    o.dispose();
     const nc = nAttr - 4;
     const dets: Detection[] = [];
     for (let i = 0; i < nBox; i++) {
@@ -120,5 +135,5 @@ class ObjectDetection implements VisionModule<DetectionResult> {
 
 export const objectDetectionEntry: ModuleEntry = {
   metadata,
-  create: async () => new ObjectDetection(),
+  create: async (variantId) => new ObjectDetection(VARIANTS.find((v) => v.id === variantId) ?? VARIANTS[0]),
 };

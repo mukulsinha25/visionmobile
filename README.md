@@ -8,7 +8,7 @@ Manufacturing vision AI that runs entirely in your phone's browser. No video or 
 
 | Module | Status | Accuracy |
 |---|---|---|
-| Object Detection (YOLO11n, COCO) | Ready | See [model card](src/modules/object-detection/MODEL_CARD.md). Not yet measured at 320 px. |
+| Object Detection (YOLO11n or YOLO11m, COCO; user chooses) | Ready | See [model card](src/modules/object-detection/MODEL_CARD.md). Not yet measured at 320 px. |
 
 More modules are planned (PPE, Pose, Code Reader, Fire & Smoke, Surface Defect).
 
@@ -18,7 +18,7 @@ More modules are planned (PPE, Pose, Code Reader, Fire & Smoke, Surface Defect).
     npm run dev       # http://localhost:5173 (camera needs HTTPS or localhost)
     npm run build
 
-To re-export the model: `cd training && python -m venv .venv && .venv/bin/pip install ultralytics onnx onnxslim onnxruntime && .venv/bin/python export_coco_yolo11n.py 320`
+To re-export the model: `cd training && python -m venv .venv && .venv/bin/pip install ultralytics onnx onnxslim onnxruntime && .venv/bin/python export_coco.py n 320`
 
 ## Add a module
 Create `src/modules/<name>/` implementing `VisionModule` (`load`, `infer`, `draw`, `metadata`) plus a `MODEL_CARD.md`, then add one entry to `src/core/registry.ts`.

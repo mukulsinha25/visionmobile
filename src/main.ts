@@ -31,32 +31,35 @@ function landing() {
   const grid = el('div', 'grid');
   for (const entry of registry) {
     const m = entry.metadata;
-    const card = el('button', 'card');
-    card.append(
-      el('span', 'icon', m.icon), el('span', 'name', m.name), el('span', 'desc', m.description),
-      el('span', `badge ${m.maturity}`, BADGES[m.maturity]),
-      el('span', 'meta', `Download ${formatBytes(m.sizeBytes)} (cached for offline)`),
-    );
-    card.disabled = !!reason;
-    card.onclick = () => open(entry);
+    const variants = m.variants ?? [{ id: '', label: 'Start', hint: '', sizeBytes: m.sizeBytes }];
+    const card = el('div', 'card');
+    card.append(el('span', 'icon', m.icon), el('span', 'name', m.name), el('span', 'desc', m.description),
+      el('span', `badge ${m.maturity}`, BADGES[m.maturity]));
+    for (const v of variants) {
+      const b = el('button', 'variant');
+      b.append(el('span', 'vlabel', v.label), el('span', 'meta', `${v.hint ? v.hint + ' · ' : ''}${formatBytes(v.sizeBytes)} download`));
+      b.disabled = !!reason;
+      b.onclick = () => open(entry, v.id || undefined, v.sizeBytes, v.id ? v.label : m.name);
+      card.append(b);
+    }
+    card.append(el('span', 'meta', 'Cached for offline use after first download'));
     grid.append(card);
   }
   root.append(grid, el('p', 'privacy', 'All processing happens on this device. No video or images are uploaded.'));
   show(root);
 }
 
-async function open(entry: ModuleEntry) {
-  const m = entry.metadata;
-  const label = el('div', '', `Downloading ${m.name} (${formatBytes(m.sizeBytes)})…`);
+async function open(entry: ModuleEntry, variantId: string | undefined, sizeBytes: number, what: string) {
+  const label = el('div', '', `Downloading ${what} (${formatBytes(sizeBytes)})…`);
   const fill = el('div');
   const bar = el('div', 'bar'); bar.append(fill);
   const wrap = el('div', 'center'); wrap.append(label, bar);
   show(wrap);
   try {
-    const mod = await entry.create();
+    const mod = await entry.create(variantId);
     await mod.load((loaded, total) => {
       fill.style.width = `${Math.min(100, (loaded / total) * 100)}%`;
-      label.textContent = `Downloading ${m.name}: ${formatBytes(loaded)} / ${formatBytes(total)}`;
+      label.textContent = `Downloading ${what}: ${formatBytes(loaded)} / ${formatBytes(total)}`;
       if (loaded >= total) label.textContent = 'Starting model…';
     });
     await cameraScreen(mod);
@@ -143,9 +146,10 @@ async function cameraScreen(mod: VisionModule) {
     cam.stop(); mod.dispose?.(); landing();
   };
 
+  const MIN_FRAME_MS = 70; // cap near 14 FPS to limit heat and memory churn
   const tick = async () => {
     while (running) {
-      if (paused || video.readyState < 2 || flipping) { await new Promise((r) => setTimeout(r, 50)); continue; }
+      if (paused || document.hidden || video.readyState < 2 || flipping) { await new Promise((r) => setTimeout(r, 50)); continue; }
       const t0 = performance.now();
       try {
         last = await mod.infer(video);
@@ -154,8 +158,8 @@ async function cameraScreen(mod: VisionModule) {
       perf.record(t1 - t0, t1);
       octx.clearRect(0, 0, overlay.width, overlay.height);
       mod.draw(octx, last, { mirror: cam.mirrored });
-      hud.textContent = `${perf.fps.toFixed(1)} FPS\n${perf.inferMs.toFixed(0)} ms · ${mod.backend ?? ''}`;
-      await new Promise((r) => requestAnimationFrame(r));
+      hud.textContent = `${perf.fps.toFixed(1)} FPS\n${perf.inferMs.toFixed(0)} ms · ${mod.backend ?? ''}${mod.variantLabel ? ' · ' + mod.variantLabel : ''}`;
+      await new Promise((r) => setTimeout(r, Math.max(0, MIN_FRAME_MS - (performance.now() - t0))));
     }
   };
   void tick();
