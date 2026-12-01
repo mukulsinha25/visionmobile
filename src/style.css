@@ -23,7 +23,7 @@ button.primary { background:var(--accent); color:#04202e; font-weight:600; }
 .bar { width:min(320px,80vw); height:10px; background:#334155; border-radius:99px; overflow:hidden; }
 .bar > div { height:100%; width:0; background:var(--accent); transition:width .1s; }
 .error { color:#fca5a5; max-width:360px; }
-.camera { height:100dvh; display:flex; flex-direction:column; background:#000; }
+.camera { position:relative; height:100dvh; display:flex; flex-direction:column; background:#000; }
 .stagewrap { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; position:relative; }
 .stage { position:relative; background:#000; }
 .stage video, .stage canvas { position:absolute; inset:0; width:100%; height:100%; }
@@ -72,3 +72,22 @@ button.reject { background:#dc2626; color:#fff; flex:2; }
 .rinfo .meta { color:var(--muted); font-size:12px; overflow-wrap:anywhere; }
 .ractions { display:flex; gap:8px; margin-top:6px; } .ractions button { padding:6px 10px; min-height:36px; font-size:13px; }
 .openreports { margin-top:16px; width:100%; }
+
+.photostrip { display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; }
+.ph { position:relative; flex:none; }
+.ph img { width:96px; height:96px; object-fit:cover; border-radius:10px; background:#000; display:block; }
+.phx { position:absolute; top:2px; right:2px; min-height:28px; width:28px; padding:0; border-radius:99px; background:rgba(0,0,0,.7); font-size:18px; line-height:1; }
+.rejectbar { background:var(--card); padding:8px; display:flex; flex-direction:column; gap:8px; flex:none; }
+.rejectbar .row { display:flex; gap:8px; } .rejectbar .row button { flex:1; padding:10px 4px; }
+.rejectbar .shotstrip { display:flex; gap:6px; overflow-x:auto; min-height:0; }
+.rejectbar .shotstrip .ph img { width:56px; height:56px; }
+.rejectbar .shotstrip .phx { min-height:22px; width:22px; font-size:14px; }
+.flash { position:absolute; inset:0; background:#fff; opacity:.8; z-index:7; pointer-events:none; }
+.rthumbs { display:flex; gap:6px; margin-top:4px; flex-wrap:wrap; }
+.rthumbs img { width:40px; height:40px; object-fit:cover; border-radius:6px; }
+.lightbox { position:fixed; inset:0; background:rgba(0,0,0,.92); z-index:60; display:flex; align-items:center; justify-content:center; }
+.lightbox img { max-width:100%; max-height:100%; }
+.rejectbar[hidden], .reject-fab[hidden], .shotstrip[hidden] { display:none; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .rejectbar { position:absolute; left:0; right:calc(96px + env(safe-area-inset-right)); bottom:0; z-index:6; background:rgba(15,23,42,.88); }
+}

@@ -7,13 +7,18 @@ const LS_OPERATOR = 'visionkit.operator';
 const LS_STATION = 'visionkit.station';
 const LS_LANG = 'visionkit.voiceLang';
 
-interface Options {
+export interface Shot {
   /** Annotated image saved with the report. */
-  photo: Blob;
+  blob: Blob;
   /** Frame without overlays, used to look for a barcode. */
   frame: HTMLCanvasElement;
-  moduleName: string;
 }
+
+/** What the operator typed or said so far, kept while they go back to take more photos. */
+export interface Draft { part: string; reasonId: string; qty: string; station: string; operator: string; transcript: string; }
+
+interface Options { shots: Shot[]; moduleName: string; draft?: Draft; }
+export interface FormResult { result: 'saved' | 'cancel' | 'more'; shots: Shot[]; draft: Draft; }
 
 async function scanBarcode(frame: HTMLCanvasElement): Promise<string | null> {
   const BD = (window as unknown as { BarcodeDetector?: new () => { detect(i: CanvasImageSource): Promise<{ rawValue: string }[]> } }).BarcodeDetector;
@@ -21,19 +26,37 @@ async function scanBarcode(frame: HTMLCanvasElement): Promise<string | null> {
   try { return (await new BD().detect(frame))[0]?.rawValue ?? null; } catch { return null; }
 }
 
-/** Opens the rejection form. Resolves true if a report was saved. */
-export function openRejectForm({ photo, frame, moduleName }: Options): Promise<boolean> {
+/** Opens the rejection form. Resolves with how it was closed. */
+export function openRejectForm({ shots: initialShots, moduleName, draft }: Options): Promise<FormResult> {
   return new Promise((resolve) => {
+    const shots = [...initialShots];
     const sheet = el('div', 'sheet');
     const card = el('div', 'sheetcard');
     sheet.append(card);
-    const close = (saved: boolean) => { recording?.stop(); sheet.remove(); resolve(saved); };
     let recording: Listener | null = null;
-    let transcript = '';
+    let transcript = draft?.transcript ?? '';
+    const close = (result: FormResult['result']) => {
+      recording?.stop(); sheet.remove();
+      resolve({ result, shots, draft: { part: part.value, reasonId, qty: qty.value, station: station.value, operator: operator.value, transcript } });
+    };
 
-    const url = URL.createObjectURL(photo);
-    const img = el('img', 'thumb'); img.src = url; img.onload = () => URL.revokeObjectURL(url);
-    card.append(el('h2', '', 'Reject part'), img);
+    // ----- Photos -----
+    const strip = el('div', 'photostrip');
+    const photoCount = el('div', 'label');
+    const renderPhotos = () => {
+      strip.replaceChildren();
+      shots.forEach((sh, i) => {
+        const w = el('div', 'ph');
+        const img = el('img'); const url = URL.createObjectURL(sh.blob); img.src = url; img.onload = () => URL.revokeObjectURL(url);
+        const x = el('button', 'phx', '×'); x.setAttribute('aria-label', `Remove photo ${i + 1}`);
+        x.onclick = () => { shots.splice(i, 1); renderPhotos(); };
+        w.append(img, x); strip.append(w);
+      });
+      photoCount.textContent = `Photos (${shots.length})`;
+    };
+    const addMore = el('button', '', '＋ Add more photos');
+    addMore.onclick = () => close('more');
+    card.append(el('h2', '', 'Reject part'), photoCount, strip, addMore);
 
     // ----- Voice -----
     let lang = (localStorage.getItem(LS_LANG) as VoiceLang) || 'hi-IN';
@@ -54,10 +77,10 @@ export function openRejectForm({ photo, frame, moduleName }: Options): Promise<b
 
     // ----- Fields -----
     const field = (label: string, input: HTMLElement) => { const w = el('label', 'field'); w.append(el('span', '', label), input); return w; };
-    const part = el('input'); part.placeholder = 'Scan, speak or type'; part.autocapitalize = 'characters';
-    const station = el('input'); station.value = localStorage.getItem(LS_STATION) ?? ''; station.placeholder = 'e.g. Line 2 / Stn 5';
-    const operator = el('input'); operator.value = localStorage.getItem(LS_OPERATOR) ?? ''; operator.placeholder = 'Your name';
-    const qty = el('input'); qty.type = 'number'; qty.inputMode = 'numeric'; qty.min = '1'; qty.value = '1';
+    const part = el('input'); part.value = draft?.part ?? ''; part.placeholder = 'Scan, speak or type'; part.autocapitalize = 'characters';
+    const station = el('input'); station.value = draft?.station ?? localStorage.getItem(LS_STATION) ?? ''; station.placeholder = 'e.g. Line 2 / Stn 5';
+    const operator = el('input'); operator.value = draft?.operator ?? localStorage.getItem(LS_OPERATOR) ?? ''; operator.placeholder = 'Your name';
+    const qty = el('input'); qty.type = 'number'; qty.inputMode = 'numeric'; qty.min = '1'; qty.value = draft?.qty ?? '1';
     const qtyRow = el('div', 'qtyrow');
     const minus = el('button', '', '−'), plus = el('button', '', '+');
     minus.onclick = () => { qty.value = String(Math.max(1, Number(qty.value || 1) - 1)); };
@@ -106,8 +129,9 @@ export function openRejectForm({ photo, frame, moduleName }: Options): Promise<b
     const err = el('div', 'error');
     const save = el('button', 'primary reject', 'Save as Rejected');
     const cancel = el('button', '', 'Cancel');
-    cancel.onclick = () => close(false);
+    cancel.onclick = () => close('cancel');
     save.onclick = async () => {
+      if (!shots.length) { err.textContent = 'Add at least one photo.'; return; }
       if (!reasonId) { err.textContent = 'Choose a defect reason.'; return; }
       if (!part.value.trim()) { err.textContent = 'Enter or scan the part number.'; return; }
       save.disabled = true;
@@ -118,9 +142,9 @@ export function openRejectForm({ photo, frame, moduleName }: Options): Promise<b
         await addReport({
           createdAt: Date.now(), status: 'Rejected', partNumber: part.value.trim().toUpperCase(), reasonId, reason: reason.en,
           quantity: Math.max(1, Number(qty.value) || 1), station: station.value.trim(), operator: operator.value.trim(),
-          module: moduleName, transcript, photo,
+          module: moduleName, transcript, photos: shots.map((x) => x.blob),
         });
-        close(true);
+        close('saved');
       } catch (e) { err.textContent = `Could not save: ${(e as Error).message}`; save.disabled = false; }
     };
 
@@ -128,7 +152,16 @@ export function openRejectForm({ photo, frame, moduleName }: Options): Promise<b
       field('Quantity', qtyRow), field('Station / line', station), field('Operator', operator), err,
       (() => { const r = el('div', 'actions'); r.append(cancel, save); return r; })());
     document.body.append(sheet);
+    renderPhotos();
+    if (draft?.reasonId) setReason(draft.reasonId);
 
-    void scanBarcode(frame).then((code) => { if (code && !part.value) { part.value = code.toUpperCase(); hint.textContent = `Barcode scanned: ${code}. ${hint.textContent}`; } });
+    // Look for a barcode in the photos (only where the browser supports it) if the part number is still empty.
+    void (async () => {
+      for (const sh of shots) {
+        if (part.value) return;
+        const code = await scanBarcode(sh.frame);
+        if (code && !part.value) { part.value = code.toUpperCase(); hint.textContent = `Barcode scanned: ${code}. ${hint.textContent}`; return; }
+      }
+    })();
   });
 }

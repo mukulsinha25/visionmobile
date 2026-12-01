@@ -11,7 +11,8 @@ export interface Report {
   operator: string;
   module: string;
   transcript: string;
-  photo: Blob;
+  /** One or more photos of the same rejected part. */
+  photos: Blob[];
 }
 
 const DB = 'visionkit';
@@ -38,7 +39,10 @@ async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBReq
 }
 
 export const addReport = (r: Report) => tx<IDBValidKey>('readwrite', (s) => s.add(r));
-export const listReports = async () => (await tx<Report[]>('readonly', (s) => s.getAll())).sort((a, b) => b.createdAt - a.createdAt);
+/** Older reports stored a single `photo`; expose them as `photos` too. */
+const normalize = (r: Report & { photo?: Blob }): Report => ({ ...r, photos: r.photos ?? (r.photo ? [r.photo] : []) });
+export const listReports = async () =>
+  (await tx<Report[]>('readonly', (s) => s.getAll())).map(normalize).sort((a, b) => b.createdAt - a.createdAt);
 export const deleteReport = (id: number) => tx<undefined>('readwrite', (s) => s.delete(id));
 export const countReports = () => tx<number>('readonly', (s) => s.count());
 
@@ -49,10 +53,10 @@ export function reportsToCsv(reports: Report[]): Blob {
   const head = ['Report ID', 'Date and time', 'Status', 'Part number', 'Defect reason', 'Quantity', 'Station / line', 'Operator', 'Module', 'Photo file', 'Voice transcript'];
   const rows = reports.map((r) => [
     r.id ?? '', new Date(r.createdAt).toLocaleString(), r.status, r.partNumber, r.reason, r.quantity, r.station, r.operator,
-    r.module, photoName(r), r.transcript,
+    r.module, photoNames(r).join('; '), r.transcript,
   ]);
   const text = [head, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
   return new Blob(['\ufeff' + text], { type: 'text/csv;charset=utf-8' });
 }
 
-export const photoName = (r: Report) => `reject-${r.id ?? 'new'}.jpg`;
+export const photoNames = (r: Report) => r.photos.map((_, i) => `reject-${r.id ?? 'new'}-${i + 1}.jpg`);

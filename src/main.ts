@@ -5,7 +5,7 @@ import { PerfMonitor } from './core/perf';
 import { formatBytes } from './core/download';
 import type { ModuleEntry, VisionModule } from './core/module';
 import { countReports } from './core/reports';
-import { openRejectForm } from './ui/rejectForm';
+import { openRejectForm, type Draft, type Shot } from './ui/rejectForm';
 import { reportsScreen } from './ui/reportsScreen';
 
 const app = document.getElementById('app')!;
@@ -180,18 +180,63 @@ async function cameraScreen(mod: VisionModule) {
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     }, 'image/png');
   };
-  bReject.onclick = async () => {
-    const wasPaused = paused;
-    paused = true; video.pause();
-    const photo = await new Promise<Blob | null>((r) => composeSnapshot().toBlob(r, 'image/jpeg', 0.88));
+  // ---- Reject mode: take one or more photos from the live camera, then fill in the details ----
+  const MAX_SHOTS = 6;
+  let shots: Shot[] = [];
+  let draft: Draft | undefined;
+  const bar = el('div', 'rejectbar');
+  const shotStrip = el('div', 'shotstrip');
+  const bCancelReject = el('button', '', '✕ Cancel');
+  const bCapture = el('button', 'primary', '📸 Capture');
+  const bDone = el('button', 'reject', 'Details ›');
+  const row = el('div', 'row'); row.append(bCancelReject, bCapture, bDone);
+  bar.append(shotStrip, row);
+  bar.hidden = true;
+  root.insertBefore(bar, controls); // below the video, so the video shrinks instead of being covered
+
+  const renderBar = () => {
+    shotStrip.replaceChildren();
+    shots.forEach((sh, i) => {
+      const w = el('div', 'ph');
+      const img = el('img'); const url = URL.createObjectURL(sh.blob); img.src = url; img.onload = () => URL.revokeObjectURL(url);
+      const x = el('button', 'phx', '×'); x.setAttribute('aria-label', `Remove photo ${i + 1}`);
+      x.onclick = () => { shots.splice(i, 1); renderBar(); };
+      w.append(img, x); shotStrip.append(w);
+    });
+    shotStrip.hidden = shots.length === 0;
+    requestAnimationFrame(fit);
+    bCapture.textContent = `📸 Capture (${shots.length})`;
+    bCapture.disabled = shots.length >= MAX_SHOTS;
+    bDone.disabled = shots.length === 0;
+  };
+  const enterReject = () => {
+    bar.hidden = false; bReject.hidden = true; renderBar(); fit();
+  };
+  const exitReject = () => {
+    bar.hidden = true; bReject.hidden = false; shots = []; draft = undefined; fit();
+  };
+  bReject.onclick = enterReject;
+  bCancelReject.onclick = exitReject;
+  bCapture.onclick = async () => {
+    if (shots.length >= MAX_SHOTS || video.readyState < 2) return;
+    const blob = await new Promise<Blob | null>((r) => composeSnapshot().toBlob(r, 'image/jpeg', 0.88));
+    if (!blob) return;
     const raw = document.createElement('canvas');
     raw.width = video.videoWidth; raw.height = video.videoHeight;
     raw.getContext('2d')!.drawImage(video, 0, 0);
-    if (photo) {
-      const saved = await openRejectForm({ photo, frame: raw, moduleName: mod.metadata.name });
-      if (saved) { hud.textContent = 'Saved as Rejected'; }
-    }
-    if (!wasPaused) { paused = false; void video.play(); }
+    shots.push({ blob, frame: raw });
+    const flash = el('div', 'flash'); stage.append(flash); setTimeout(() => flash.remove(), 120);
+    renderBar();
+  };
+  bDone.onclick = async () => {
+    if (!shots.length) return;
+    paused = true; video.pause(); // freeze while filling in the form
+    const r = await openRejectForm({ shots, moduleName: mod.metadata.name, draft });
+    shots = r.shots; draft = r.draft;
+    if (!bPause.textContent?.startsWith('▶')) { paused = false; void video.play(); }
+    if (r.result === 'saved') { exitReject(); hud.textContent = 'Saved as Rejected'; }
+    else if (r.result === 'cancel') exitReject();
+    else renderBar(); // 'more': stay in capture mode and keep what was typed
   };
   bBack.onclick = () => {
     running = false; removeEventListener('resize', fit); removeEventListener('orientationchange', fit);

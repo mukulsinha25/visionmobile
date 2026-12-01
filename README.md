@@ -14,8 +14,8 @@ Manufacturing vision AI that runs entirely in your phone's browser. No video or 
 More modules are planned (Pose, Code Reader, Fire & Smoke, Surface Defect).
 
 ## Reject a part (photo + voice)
-On any camera screen, **Reject part** freezes the frame, saves the annotated photo, and opens a form: part number, defect reason,
-quantity, station/line, operator and timestamp. Hold the mic button and speak in Hindi, English or mixed
+On any camera screen, **Reject part** opens a capture bar. The camera stays live, so the operator can take up to 6 photos (📸 Capture), remove any with ×, then tap **Details** to open a form: part number, defect reason,
+quantity, station/line, operator and timestamp. "Add more photos" in the form goes back to the camera without losing what was typed. Hold the mic button and speak in Hindi, English or mixed
 (for example "part number 4521, scratch, quantity 3, station 5, operator Ramesh"); every field stays editable.
 Reports are stored on the device (IndexedDB) and listed under **Rejected parts**, where they can be exported as CSV or deleted.
 Nothing is sent to a server; the planned ERP/tool integration is not built yet.
