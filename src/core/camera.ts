@@ -37,6 +37,22 @@ export class Camera {
     }
   }
 
+  private get track(): MediaStreamTrack | undefined { return this.stream?.getVideoTracks()[0]; }
+
+  /** True if the active camera exposes a torch (usually Android Chrome back camera; not iOS Safari). */
+  get torchSupported(): boolean {
+    const caps = this.track?.getCapabilities?.() as (MediaTrackCapabilities & { torch?: boolean }) | undefined;
+    return !!caps?.torch;
+  }
+
+  async setTorch(on: boolean): Promise<boolean> {
+    if (!this.torchSupported) return false;
+    try {
+      await this.track!.applyConstraints({ advanced: [{ torch: on } as MediaTrackConstraintSet] });
+      return on;
+    } catch { return false; }
+  }
+
   stop() {
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;

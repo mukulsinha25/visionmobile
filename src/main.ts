@@ -86,9 +86,11 @@ async function cameraScreen(mod: VisionModule) {
   const controls = el('div', 'controls');
   const bBack = el('button', '', '‹ Back');
   const bFlip = el('button', '', '🔄 Flip');
+  const bTorch = el('button', '', '🔦 Light');
+  bTorch.hidden = true;
   const bPause = el('button', '', '⏸ Pause');
   const bSnap = el('button', 'primary', '📸 Save');
-  controls.append(bBack, bFlip, bPause, bSnap);
+  controls.append(bBack, bFlip, bTorch, bPause, bSnap);
   root.append(wrap, controls);
   show(root);
   const availH = () => { stage.style.setProperty('--avail', `${wrap.clientHeight}px`); };
@@ -96,6 +98,7 @@ async function cameraScreen(mod: VisionModule) {
 
   const cam = new Camera(video);
   const perf = new PerfMonitor();
+  let torchOn = false;
   let running = true, paused = false, last: unknown = null;
   const octx = overlay.getContext('2d')!;
 
@@ -105,6 +108,10 @@ async function cameraScreen(mod: VisionModule) {
     overlay.width = video.videoWidth; overlay.height = video.videoHeight;
     stage.style.setProperty('--ar', String(video.videoWidth / video.videoHeight));
     perf.reset(); last = null;
+    // The torch turns off when the stream restarts, so reset the button too.
+    torchOn = false;
+    bTorch.textContent = '🔦 Light';
+    bTorch.hidden = !cam.torchSupported;
   };
   try { await startCam('environment'); }
   catch (e) {
@@ -118,6 +125,12 @@ async function cameraScreen(mod: VisionModule) {
     try { await startCam(cam.facing === 'user' ? 'environment' : 'user'); if (paused) video.pause(); }
     catch (e) { hud.textContent = (e as Error).message; }
     flipping = false;
+  };
+  bTorch.onclick = async () => {
+    const want = !torchOn;
+    torchOn = await cam.setTorch(want);
+    bTorch.textContent = torchOn ? '🔦 Light on' : '🔦 Light';
+    if (want && !torchOn) hud.textContent = 'Flashlight is not available on this camera.';
   };
   bPause.onclick = () => {
     paused = !paused;
