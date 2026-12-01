@@ -127,6 +127,15 @@ async function cameraScreen(mod: VisionModule) {
     stage.style.height = `${w / ar}px`;
   };
   fit(); addEventListener('resize', fit); addEventListener('orientationchange', fit);
+  // Rotating the phone changes the video's shape (and the available area). Keep the overlay canvas and the stage in step.
+  const syncSize = () => {
+    if (!video.videoWidth) return;
+    if (overlay.width !== video.videoWidth || overlay.height !== video.videoHeight) { overlay.width = video.videoWidth; overlay.height = video.videoHeight; last = null; }
+    fit();
+  };
+  video.addEventListener('resize', syncSize);           // the stream changed size (e.g. portrait <-> landscape)
+  const ro = new ResizeObserver(() => syncSize());      // the area on screen changed size
+  ro.observe(wrap);
 
   const cam = new Camera(video);
   const perf = new PerfMonitor();
@@ -305,24 +314,16 @@ async function cameraScreen(mod: VisionModule) {
   };
   bBack.onclick = () => {
     running = false; removeEventListener('resize', fit); removeEventListener('orientationchange', fit);
-    cam.stop(); mod.dispose?.(); // Install/refresh the offline cache. With autoUpdate the page reloads itself once a new version has been downloaded,
-// and we check for a new version every time the app is opened or comes back to the foreground.
-registerSW({
-  immediate: true,
-  onRegisteredSW(_url, reg) {
-    if (!reg) return;
-    void reg.update();
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) void reg.update(); });
-  },
-});
-
-landing();
+    ro.disconnect(); video.removeEventListener('resize', syncSize);
+    cam.stop(); mod.dispose?.();
+    landing();
   };
 
   const MIN_FRAME_MS = 70; // cap near 14 FPS to limit heat and memory churn
   const tick = async () => {
     while (running) {
       if (paused || document.hidden || video.readyState < 2 || flipping || cam.busy) { await new Promise((r) => setTimeout(r, 50)); continue; }
+      if (overlay.width !== video.videoWidth || overlay.height !== video.videoHeight) { syncSize(); continue; } // video changed shape: resync first
       const t0 = performance.now();
       try {
         last = await mod.infer(video);
