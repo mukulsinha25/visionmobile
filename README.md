@@ -13,6 +13,17 @@ Manufacturing vision AI that runs entirely in your phone's browser. No video or 
 
 More modules are planned (Pose, Code Reader, Fire & Smoke, Surface Defect).
 
+## Reject a part (photo + voice)
+On any camera screen, **Reject part** freezes the frame, saves the annotated photo, and opens a form: part number, defect reason,
+quantity, station/line, operator and timestamp. Hold the mic button and speak in Hindi, English or mixed
+(for example "part number 4521, scratch, quantity 3, station 5, operator Ramesh"); every field stays editable.
+Reports are stored on the device (IndexedDB) and listed under **Rejected parts**, where they can be exported as CSV or deleted.
+Nothing is sent to a server; the planned ERP/tool integration is not built yet.
+
+Voice limitations: it uses the browser's own speech service (Chrome: Google, Safari: Apple), so the audio is processed by them and it
+needs internet. On iPhone it needs Siri & Dictation enabled. Accuracy on a noisy shop floor is not measured; use a headset or earbud
+microphone and check the text it shows before saving.
+
 ## Develop
 
     npm ci

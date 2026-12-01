@@ -4,6 +4,9 @@ import { Camera, CameraError } from './core/camera';
 import { PerfMonitor } from './core/perf';
 import { formatBytes } from './core/download';
 import type { ModuleEntry, VisionModule } from './core/module';
+import { countReports } from './core/reports';
+import { openRejectForm } from './ui/rejectForm';
+import { reportsScreen } from './ui/reportsScreen';
 
 const app = document.getElementById('app')!;
 const BADGES = { ready: 'Ready', beta: 'Beta', demo: 'Demo – needs plant data' } as const;
@@ -45,7 +48,10 @@ function landing() {
     card.append(el('span', 'meta', 'Cached for offline use after first download'));
     grid.append(card);
   }
-  root.append(grid, el('p', 'privacy', 'All processing happens on this device. No video or images are uploaded.'));
+  const bReports = el('button', 'openreports', '📋 Rejected parts');
+  bReports.onclick = () => void reportsScreen(show, landing);
+  void countReports().then((n) => { bReports.textContent = `📋 Rejected parts (${n})`; }).catch(() => {});
+  root.append(grid, bReports, el('p', 'privacy', 'Camera images are processed on this device and never uploaded. Rejection reports are saved on this device only. Voice input uses your browser\'s speech service.'));
   show(root);
 }
 
@@ -81,7 +87,8 @@ async function cameraScreen(mod: VisionModule) {
   video.muted = true;
   const overlay = el('canvas');
   const hud = el('div', 'hud', 'starting…');
-  stage.append(video, overlay, hud);
+  const bReject = el('button', 'reject-fab', '🚫 Reject part');
+  stage.append(video, overlay, hud, bReject);
   wrap.append(stage);
   const controls = el('div', 'controls');
   const bBack = el('button', '', '‹ Back');
@@ -152,7 +159,8 @@ async function cameraScreen(mod: VisionModule) {
     if (paused) video.pause(); else void video.play();
     bPause.textContent = paused ? '▶ Resume' : '⏸ Pause';
   };
-  bSnap.onclick = () => {
+  /** Current video frame (mirrored like the preview) with the detection overlay drawn on top. */
+  const composeSnapshot = (): HTMLCanvasElement => {
     const c = document.createElement('canvas');
     c.width = video.videoWidth; c.height = video.videoHeight;
     const g = c.getContext('2d')!;
@@ -160,7 +168,10 @@ async function cameraScreen(mod: VisionModule) {
     g.drawImage(video, 0, 0);
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.drawImage(overlay, 0, 0);
-    c.toBlob((b) => {
+    return c;
+  };
+  bSnap.onclick = () => {
+    composeSnapshot().toBlob((b) => {
       if (!b) return;
       const a = document.createElement('a');
       a.href = URL.createObjectURL(b);
@@ -168,6 +179,19 @@ async function cameraScreen(mod: VisionModule) {
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     }, 'image/png');
+  };
+  bReject.onclick = async () => {
+    const wasPaused = paused;
+    paused = true; video.pause();
+    const photo = await new Promise<Blob | null>((r) => composeSnapshot().toBlob(r, 'image/jpeg', 0.88));
+    const raw = document.createElement('canvas');
+    raw.width = video.videoWidth; raw.height = video.videoHeight;
+    raw.getContext('2d')!.drawImage(video, 0, 0);
+    if (photo) {
+      const saved = await openRejectForm({ photo, frame: raw, moduleName: mod.metadata.name });
+      if (saved) { hud.textContent = 'Saved as Rejected'; }
+    }
+    if (!wasPaused) { paused = false; void video.play(); }
   };
   bBack.onclick = () => {
     running = false; removeEventListener('resize', fit); removeEventListener('orientationchange', fit);
