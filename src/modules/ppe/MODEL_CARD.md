@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Model | YOLOv8n trained by the SH17 authors on all 17 SH17 classes, exported to ONNX (static 416x416, fp32) |
-| File | `public/models/yolov8n-sh17-416.onnx` (12.2 MB) |
+| Models | YOLOv8n, YOLOv8s and YOLOv8m trained by the SH17 authors on all 17 SH17 classes, exported to ONNX (static 416x416). The user picks one on the card. |
+| Files | `yolov8n-sh17-416.onnx` (12.2 MB, fp32), `yolov8s-sh17-416-fp16.onnx` (22.3 MB), `yolov8m-sh17-416-fp16.onnx` (51.8 MB). fp16 files store weights as float16 with float32 inputs and outputs. |
 | Weights source | https://github.com/ahmadmughees/SH17dataset/releases (`yolo8n.pt`) |
 | Dataset | SH17: 8,099 images, 17 classes (Ahmad & Rahimi, 2024), https://github.com/ahmadmughees/SH17dataset |
 | License | Dataset: **CC BY-NC-SA 4.0 (non-commercial)**. Model code: AGPL-3.0 (Ultralytics). Do not use this module commercially without checking the dataset terms. |
@@ -16,7 +16,16 @@ upper 45% of that person box. A person is "Compliant" when every item the user m
 Gloves count as present if at least one glove is found on that person. The default requirement is helmet + vest.
 
 ## Accuracy (measured)
-Scored with `training/ppe/eval_sh17_weights.py` on 810 test images, 6 classes only, mAP50 at 416 px: **0.62** (mAP50-95 0.385).
+Scored with `training/ppe/eval_sh17_weights.py` on 810 test images, 6 classes only, from the original fp32 `.pt` weights:
+
+| Model | mAP50 at 416 | mAP50 at 640 | Speed in headless desktop Chromium (WASM, 416) |
+|---|---|---|---|
+| YOLOv8n | 0.62 | 0.63 | about 12 FPS |
+| YOLOv8s | 0.74 | 0.75 | about 4 FPS |
+| YOLOv8m | 0.79 | 0.82 | about 1.4 FPS |
+
+The fp16 files were not re-scored; they ran correctly in the browser. Phones will be slower than the desktop speeds above.
+Per-class results for YOLOv8n at 416 px:
 
 | Class | mAP50 at 416 | Test instances |
 |---|---|---|
@@ -41,6 +50,6 @@ The authors report 58.0 mAP50 (all 17 classes) for this model on their own test 
 - Not a safety system. Do not use it for enforcement or safety-critical decisions.
 
 ## Reproduce
-`training/ppe/`: `download_sh17.py`, `convert_to_yolo.py` (our own 6-class fine-tune, not used in the shipped model),
-`eval_sh17_weights.py`, `export_sh17.py`. We also started fine-tuning YOLO11n ourselves (`train_ppe.py`) but stopped it
+`training/ppe/`: `download_sh17.py`, `convert_to_yolo.py` (our own 6-class fine-tune, not used in the shipped models),
+`eval_sh17_weights.py`, `export_sh17.py <n|s|m> 416 [--fp16]`. We also started fine-tuning YOLO11n ourselves (`train_ppe.py`) but stopped it
 at epoch 9 (mAP50 about 0.30) after the official weights scored 0.62.
