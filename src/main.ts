@@ -1,0 +1,164 @@
+import './style.css';
+import { registry } from './core/registry';
+import { Camera, CameraError } from './core/camera';
+import { PerfMonitor } from './core/perf';
+import { formatBytes } from './core/download';
+import type { ModuleEntry, VisionModule } from './core/module';
+
+const app = document.getElementById('app')!;
+const BADGES = { ready: 'Ready', beta: 'Beta', demo: 'Demo – needs plant data' } as const;
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text) e.textContent = text;
+  return e;
+}
+
+function show(...nodes: Node[]) { app.replaceChildren(...nodes); }
+
+function unsupportedReason(): string | null {
+  if (typeof WebAssembly === 'undefined') return 'This browser does not support WebAssembly.';
+  if (!Camera.supported()) return 'Camera access is unavailable. Open this page over HTTPS in a current Chrome or Safari.';
+  return null;
+}
+
+function landing() {
+  const root = el('div', 'landing');
+  root.append(el('h1', '', 'VisionKit'), el('p', 'sub', 'Manufacturing vision AI that runs on your phone. Pick a module.'));
+  const reason = unsupportedReason();
+  if (reason) root.append(el('p', 'error', reason));
+  const grid = el('div', 'grid');
+  for (const entry of registry) {
+    const m = entry.metadata;
+    const card = el('button', 'card');
+    card.append(
+      el('span', 'icon', m.icon), el('span', 'name', m.name), el('span', 'desc', m.description),
+      el('span', `badge ${m.maturity}`, BADGES[m.maturity]),
+      el('span', 'meta', `Download ${formatBytes(m.sizeBytes)} (cached for offline)`),
+    );
+    card.disabled = !!reason;
+    card.onclick = () => open(entry);
+    grid.append(card);
+  }
+  root.append(grid, el('p', 'privacy', 'All processing happens on this device. No video or images are uploaded.'));
+  show(root);
+}
+
+async function open(entry: ModuleEntry) {
+  const m = entry.metadata;
+  const label = el('div', '', `Downloading ${m.name} (${formatBytes(m.sizeBytes)})…`);
+  const fill = el('div');
+  const bar = el('div', 'bar'); bar.append(fill);
+  const wrap = el('div', 'center'); wrap.append(label, bar);
+  show(wrap);
+  try {
+    const mod = await entry.create();
+    await mod.load((loaded, total) => {
+      fill.style.width = `${Math.min(100, (loaded / total) * 100)}%`;
+      label.textContent = `Downloading ${m.name}: ${formatBytes(loaded)} / ${formatBytes(total)}`;
+      if (loaded >= total) label.textContent = 'Starting model…';
+    });
+    await cameraScreen(mod);
+  } catch (e) {
+    const wrap = el('div', 'center');
+    const back = el('button', 'primary', 'Back');
+    back.onclick = landing;
+    wrap.append(el('div', 'error', e instanceof CameraError ? e.message : `Something went wrong: ${(e as Error).message}`), back);
+    show(wrap);
+  }
+}
+
+async function cameraScreen(mod: VisionModule) {
+  const root = el('div', 'camera');
+  const wrap = el('div', 'stagewrap');
+  const stage = el('div', 'stage');
+  const video = el('video');
+  video.setAttribute('playsinline', '');
+  video.muted = true;
+  const overlay = el('canvas');
+  const hud = el('div', 'hud', 'starting…');
+  stage.append(video, overlay, hud);
+  wrap.append(stage);
+  const controls = el('div', 'controls');
+  const bBack = el('button', '', '‹ Back');
+  const bFlip = el('button', '', '🔄 Flip');
+  const bPause = el('button', '', '⏸ Pause');
+  const bSnap = el('button', 'primary', '📸 Save');
+  controls.append(bBack, bFlip, bPause, bSnap);
+  root.append(wrap, controls);
+  show(root);
+  const availH = () => { stage.style.setProperty('--avail', `${wrap.clientHeight}px`); };
+  availH(); addEventListener('resize', availH);
+
+  const cam = new Camera(video);
+  const perf = new PerfMonitor();
+  let running = true, paused = false, last: unknown = null;
+  const octx = overlay.getContext('2d')!;
+
+  const startCam = async (facing: 'user' | 'environment') => {
+    await cam.start(facing);
+    video.classList.toggle('mirror', cam.mirrored);
+    overlay.width = video.videoWidth; overlay.height = video.videoHeight;
+    stage.style.setProperty('--ar', String(video.videoWidth / video.videoHeight));
+    perf.reset(); last = null;
+  };
+  try { await startCam('environment'); }
+  catch (e) {
+    // Desktop or single-camera devices may lack a back camera; any failure other than that is final.
+    if (e instanceof CameraError && e.kind === 'notfound') await startCam('user'); else throw e;
+  }
+
+  let flipping = false;
+  bFlip.onclick = async () => {
+    if (flipping) return; flipping = true;
+    try { await startCam(cam.facing === 'user' ? 'environment' : 'user'); if (paused) video.pause(); }
+    catch (e) { hud.textContent = (e as Error).message; }
+    flipping = false;
+  };
+  bPause.onclick = () => {
+    paused = !paused;
+    if (paused) video.pause(); else void video.play();
+    bPause.textContent = paused ? '▶ Resume' : '⏸ Pause';
+  };
+  bSnap.onclick = () => {
+    const c = document.createElement('canvas');
+    c.width = video.videoWidth; c.height = video.videoHeight;
+    const g = c.getContext('2d')!;
+    if (cam.mirrored) { g.translate(c.width, 0); g.scale(-1, 1); }
+    g.drawImage(video, 0, 0);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.drawImage(overlay, 0, 0);
+    c.toBlob((b) => {
+      if (!b) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(b);
+      a.download = `visionkit-${mod.metadata.id}-${Date.now()}.png`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }, 'image/png');
+  };
+  bBack.onclick = () => {
+    running = false; removeEventListener('resize', availH);
+    cam.stop(); mod.dispose?.(); landing();
+  };
+
+  const tick = async () => {
+    while (running) {
+      if (paused || video.readyState < 2 || flipping) { await new Promise((r) => setTimeout(r, 50)); continue; }
+      const t0 = performance.now();
+      try {
+        last = await mod.infer(video);
+      } catch (e) { hud.textContent = `Inference error: ${(e as Error).message}`; await new Promise((r) => setTimeout(r, 500)); continue; }
+      const t1 = performance.now();
+      perf.record(t1 - t0, t1);
+      octx.clearRect(0, 0, overlay.width, overlay.height);
+      mod.draw(octx, last, { mirror: cam.mirrored });
+      hud.textContent = `${perf.fps.toFixed(1)} FPS\n${perf.inferMs.toFixed(0)} ms · ${mod.backend ?? ''}`;
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+  };
+  void tick();
+}
+
+landing();

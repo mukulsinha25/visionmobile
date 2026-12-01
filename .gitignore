@@ -1,0 +1,8 @@
+node_modules
+dist
+public/ort
+training/.venv
+training/pip.log
+training/*.pt
+training/*.onnx
+.DS_Store
