@@ -5,14 +5,14 @@ export async function flagsScreen(show: (...n: Node[]) => void, back: () => void
   const top = el('div', 'toprow');
   const bBack = el('button', '', '‹ Back'); bBack.onclick = back;
   top.append(bBack);
-  root.append(top, el('h1', '', 'Flagged switch parts'));
+  root.append(top, el('h1', '', 'Flagged parts'));
   const list = await listFlags();
   if (!list.length) {
-    root.append(el('p', 'sub', 'Nothing flagged yet. In Switch parts, a photo is taken automatically when a part looks different from the good ones.'));
+    root.append(el('p', 'sub', 'Nothing flagged yet. In Switch parts or Light, a photo is taken automatically when a part looks different from the good ones.'));
     show(root); return;
   }
   const bCsv = el('button', 'primary', `⬇ Export CSV (${list.length})`);
-  bCsv.onclick = () => download(flagsToCsv(list), `visionkit-switch-flags-${new Date().toISOString().slice(0, 10)}.csv`);
+  bCsv.onclick = () => download(flagsToCsv(list), `visionkit-flagged-parts-${new Date().toISOString().slice(0, 10)}.csv`);
   root.append(el('p', 'sub', 'Saved on this device only.'), bCsv);
   const wrap = el('div', 'reportlist');
   for (const f of list) wrap.append(row(f, () => flagsScreen(show, back)));
@@ -30,9 +30,9 @@ function row(f: SwitchFlag, refresh: () => void): HTMLElement {
   };
   const info = el('div', 'rinfo');
   info.append(
-    el('div', 'rtitle', 'Bad switch part'),
+    el('div', 'rtitle', `Bad part · ${f.module ?? 'Switch parts'}`),
     el('div', 'meta', new Date(f.createdAt).toLocaleString()),
-    el('div', 'meta', `Score ${f.score.toFixed(2)} (limit ${f.threshold.toFixed(2)}) · ${f.width}×${f.height}`),
+    el('div', 'meta', `${f.reason ? `Missing: ${f.reason}` : `Score ${f.score?.toFixed(2)} (limit ${f.threshold?.toFixed(2)})`} · ${f.width}×${f.height}`),
   );
   const actions = el('div', 'ractions');
   const bPhoto = el('button', '', '⬇ Photo'); bPhoto.onclick = () => download(f.photo, flagPhotoName(f));

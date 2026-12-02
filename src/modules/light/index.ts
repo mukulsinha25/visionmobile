@@ -1,0 +1,201 @@
+import type { DrawOptions, Frame, LoadProgress, ModuleContext, ModuleEntry, ModuleMetadata, VisionModule } from '../../core/module';
+import { fetchWithProgress } from '../../core/download';
+import { YoloRunner, type Box } from '../../core/yolo';
+import { makeThumb } from '../../core/imaging';
+import { addFlag } from '../../core/switchFlags';
+/**
+ * Tail lamp check: a YOLO11n detector finds the washers, grey caps and white pins on the back of the lamp.
+ * The lamp is GOOD when all of them are found (2 washers, 4 grey caps, 2 white pins), otherwise BAD and photographed.
+ * Model: training/light/train_light.py.
+ */
+const INPUT = 640;
+const MODEL_FILE = `light-parts-${INPUT}.onnx`;
+const MODEL_BYTES = 10_600_000;
+const PARTS = [
+  { id: 'washer', one: 'washer', many: 'washers', need: 2, color: '#fb923c' },
+  { id: 'grey_cap', one: 'grey cap', many: 'grey caps', need: 4, color: '#22d3ee' },
+  { id: 'white_pin', one: 'white pin', many: 'white pins', need: 2, color: '#e879f9' },
+] as const;
+const CONF_KEY = 'visionkit.light.conf';
+const AUTO_KEY = 'visionkit.light.autoPhoto';
+/** Detections needed before the frame counts as "a lamp is in view". */
+const MIN_PARTS_IN_VIEW = 4;
+/** Frames in a row with the same verdict before it is shown as final / a photo is taken. */
+const STABLE_FRAMES = 4;
+const COOLDOWN_MS = 3000;
+/** Frames in a row with no lamp before the next bad lamp is photographed again. */
+const REARM_EMPTY_FRAMES = 3;
+const metadata: ModuleMetadata = {
+  id: 'light',
+  name: 'Light',
+  icon: '💡',
+  description: 'Checks the back of a tail lamp for its 2 washers, 4 grey caps and 2 white pins. A lamp with a part missing is flagged and photographed.',
+  maturity: 'beta',
+  sizeBytes: MODEL_BYTES,
+  accent: '#d97706',
+};
+type State = 'nolamp' | 'checking' | 'ok' | 'bad' | 'flagged';
+export interface LightResult { state: State; boxes: Box[]; counts: number[]; missing: string; }
+/** Overlap of two boxes as a share of the smaller one. */
+function overlapSmall(a: Box, b: Box): number {
+  const ix = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+  const iy = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  return (ix * iy) / (Math.min(a.w * a.h, b.w * b.h) + 1e-9);
+}
+/**
+ * NMS (IoU 0.5) can keep two boxes on one part when they are shifted; a duplicate would hide a missing part.
+ * Two boxes of the same part type that share more than half of the smaller box count as one (the stronger is kept).
+ */
+export function dedupe(boxes: Box[]): Box[] {
+  const out: Box[] = [];
+  for (const b of [...boxes].sort((p, q) => q.score - p.score)) {
+    if (out.every((k) => k.cls !== b.cls || overlapSmall(k, b) <= 0.5)) out.push(b);
+  }
+  return out;
+}
+export function countParts(boxes: Box[]): number[] {
+  const c = PARTS.map(() => 0);
+  for (const b of boxes) c[b.cls]++;
+  return c;
+}
+/** "1 grey cap, 2 washers", or '' when nothing is missing. */
+export function missingText(counts: number[]): string {
+  return PARTS.map((p, k) => {
+    const n = p.need - counts[k];
+    return n > 0 ? `${n} ${n === 1 ? p.one : p.many}` : '';
+  }).filter(Boolean).join(', ');
+}
+class Light implements VisionModule<LightResult> {
+  metadata = metadata;
+  backend: string | undefined;
+  variantLabel = 'YOLO11n parts';
+  private conf = Number(localStorage.getItem(CONF_KEY)) || 0.3;
+  private runner = new YoloRunner(INPUT, 'letterbox', 0.1, 0.5);
+  private ctx: ModuleContext | null = null;
+  private autoPhoto = localStorage.getItem(AUTO_KEY) !== 'off';
+  private lastVerdict: 'ok' | 'bad' | null = null;
+  private run = 0;
+  private emptyRun = 0;
+  private armed = true;
+  private capturing = false;
+  private flaggedAt = 0;
+  attach(ctx: ModuleContext) { this.ctx = ctx; }
+  async load(onProgress: LoadProgress) {
+    let buf: ArrayBuffer | null = await fetchWithProgress(`${import.meta.env.BASE_URL}models/${MODEL_FILE}`, onProgress, MODEL_BYTES);
+    await this.runner.init(buf);
+    buf = null;
+    this.backend = this.runner.backend;
+  }
+  async infer(frame: Frame): Promise<LightResult> {
+    const boxes = dedupe((await this.runner.detect(frame)).boxes.filter((b) => b.score >= this.conf));
+    const counts = countParts(boxes);
+    const missing = missingText(counts);
+    if (boxes.length < MIN_PARTS_IN_VIEW) {
+      this.lastVerdict = null; this.run = 0;
+      if (++this.emptyRun >= REARM_EMPTY_FRAMES) this.armed = true; // lamp taken away: the next bad lamp gets its own photo
+      return { state: 'nolamp', boxes, counts, missing };
+    }
+    this.emptyRun = 0;
+    const verdict = missing ? 'bad' : 'ok';
+    this.run = verdict === this.lastVerdict ? this.run + 1 : 1;
+    this.lastVerdict = verdict;
+    if (this.run < STABLE_FRAMES) return { state: 'checking', boxes, counts, missing };
+    if (verdict === 'ok') return { state: 'ok', boxes, counts, missing };
+    if (this.armed && this.autoPhoto && !this.capturing && Date.now() - this.flaggedAt > COOLDOWN_MS) {
+      this.armed = false;
+      void this.flag(frame, missing);
+    }
+    return { state: this.armed ? 'bad' : 'flagged', boxes, counts, missing };
+  }
+  /** One high-resolution photo with the parts found marked, the same photo without drawing, and what was missing. */
+  private async flag(preview: HTMLVideoElement, missingLive: string) {
+    this.capturing = true;
+    let bmp: ImageBitmap | null = null;
+    try {
+      const still = this.ctx ? await this.ctx.takeStill() : null;
+      bmp = await createImageBitmap(still ?? preview);
+      // Check the photo itself: it is sharper than the preview, and the boxes must fit the photo.
+      const found = dedupe((await this.runner.detect(bmp)).boxes.filter((b) => b.score >= this.conf));
+      const missing = found.length >= MIN_PARTS_IN_VIEW ? missingText(countParts(found)) : missingLive;
+      if (!missing) { this.ctx?.notify('Looked again in the photo: all parts found, not flagged'); return; }
+      const scale = Math.min(1, 2200 / Math.max(bmp.width, bmp.height));
+      const W = Math.round(bmp.width * scale), H = Math.round(bmp.height * scale);
+      const clean = document.createElement('canvas'); clean.width = W; clean.height = H;
+      clean.getContext('2d')!.drawImage(bmp, 0, 0, W, H);
+      const marked = document.createElement('canvas'); marked.width = W; marked.height = H;
+      const g = marked.getContext('2d')!;
+      g.drawImage(clean, 0, 0);
+      g.lineWidth = Math.max(3, W / 350);
+      for (const b of found) { g.strokeStyle = PARTS[b.cls].color; g.strokeRect(b.x * scale, b.y * scale, b.w * scale, b.h * scale); }
+      const fs = Math.max(18, Math.round(W / 30));
+      g.font = `800 ${fs}px system-ui, sans-serif`; g.textBaseline = 'top';
+      const text = `BAD · missing ${missing}`;
+      g.fillStyle = '#ef4444'; g.fillRect(0, 0, g.measureText(text).width + 20, fs + 16);
+      g.fillStyle = '#fff'; g.fillText(text, 10, 8);
+      const toBlob = (c: HTMLCanvasElement) => new Promise<Blob | null>((res) => c.toBlob(res, 'image/jpeg', 0.88));
+      const [photo, plain] = await Promise.all([toBlob(marked), toBlob(clean)]);
+      if (!photo || !plain) return;
+      await addFlag({ createdAt: Date.now(), module: metadata.name, reason: missing, width: W, height: H, photo, clean: plain, thumb: await makeThumb(marked) });
+      clean.width = clean.height = marked.width = marked.height = 0;
+      this.ctx?.notify(`Bad lamp flagged and photo saved · missing ${missing}`);
+    } catch (e) {
+      this.ctx?.notify(`Could not save flagged photo: ${(e as Error).message}`);
+    } finally {
+      bmp?.close();
+      this.flaggedAt = Date.now();
+      this.capturing = false;
+    }
+  }
+  settingsPanel(): HTMLElement {
+    const box = document.createElement('div');
+    const title = document.createElement('div');
+    title.textContent = 'Light'; title.style.fontWeight = '700';
+    const label = document.createElement('label');
+    label.style.cssText = 'display:block;padding:8px 0;font-size:15px';
+    const val = document.createElement('span');
+    const showVal = () => { val.textContent = ` ${this.conf.toFixed(2)} (default 0.30)`; };
+    const slider = document.createElement('input');
+    slider.type = 'range'; slider.min = '0.1'; slider.max = '0.6'; slider.step = '0.05'; slider.value = String(this.conf);
+    slider.style.cssText = 'width:100%;margin-top:6px';
+    slider.oninput = () => { this.conf = Number(slider.value); localStorage.setItem(CONF_KEY, slider.value); showVal(); };
+    label.append('Count a part when the detector is at least this sure:', val, slider);
+    const hint = document.createElement('div');
+    hint.style.cssText = 'font-size:13px;opacity:.8';
+    hint.textContent = 'Higher = more lamps flagged (parts must be clearer to count). Lower = fewer flagged (may miss a missing part).';
+    showVal();
+    const auto = document.createElement('label');
+    auto.style.cssText = 'display:flex;align-items:center;gap:10px;padding:12px 0 4px;font-size:15px;border-top:1px solid #475569;margin-top:8px';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.checked = this.autoPhoto; cb.style.cssText = 'width:22px;height:22px';
+    cb.onchange = () => { this.autoPhoto = cb.checked; localStorage.setItem(AUTO_KEY, cb.checked ? 'on' : 'off'); };
+    auto.append(cb, 'Take a photo when a lamp has a part missing');
+    box.append(title, label, hint, auto);
+    return box;
+  }
+  draw(ctx: CanvasRenderingContext2D, r: LightResult, { mirror }: DrawOptions) {
+    const W = ctx.canvas.width, H = ctx.canvas.height;
+    const flipX = (x: number, w: number) => (mirror ? W - x - w : x);
+    ctx.lineWidth = Math.max(2, W / 400);
+    for (const b of r.boxes) { ctx.strokeStyle = PARTS[b.cls].color; ctx.strokeRect(flipX(b.x, b.w), b.y, b.w, b.h); }
+    const color = r.state === 'bad' || r.state === 'flagged' ? '#ef4444' : r.state === 'ok' ? '#22c55e' : '#64748b';
+    const counts = PARTS.map((p, k) => `${r.counts[k]}/${p.need} ${p.many}`).join(' · ');
+    const head = {
+      nolamp: 'Show the back of the lamp', checking: 'Checking…', ok: 'GOOD · all parts found',
+      bad: `BAD · missing ${r.missing}`, flagged: `BAD · flagged · missing ${r.missing}`,
+    }[r.state];
+    const fs = Math.max(14, Math.round(W / 26));
+    ctx.textBaseline = 'top';
+    ctx.font = `800 ${fs}px system-ui, sans-serif`;
+    const small = Math.round(fs * 0.7);
+    const w1 = ctx.measureText(head).width;
+    ctx.font = `600 ${small}px system-ui, sans-serif`;
+    const w2 = ctx.measureText(counts).width;
+    const bw = Math.max(w1, w2) + 24, bh = fs + small + 26, y = H - bh - 12, x = (W - bw) / 2;
+    ctx.fillStyle = color; ctx.fillRect(x, y, bw, bh);
+    ctx.fillStyle = '#fff';
+    ctx.font = `800 ${fs}px system-ui, sans-serif`; ctx.fillText(head, x + 12, y + 8);
+    ctx.font = `600 ${small}px system-ui, sans-serif`; ctx.fillText(counts, x + 12, y + 14 + fs);
+  }
+  dispose() { this.runner.dispose(); }
+}
+export const lightEntry: ModuleEntry = { metadata, create: async () => new Light() };

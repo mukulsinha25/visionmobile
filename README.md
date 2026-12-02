@@ -10,6 +10,8 @@ Manufacturing vision AI that runs entirely in your phone's browser. No video or 
 |---|---|---|
 | Object Detection (YOLO11m fp16, COCO) | Ready | See [model card](src/modules/object-detection/MODEL_CARD.md). Not yet measured at 320 px. |
 | PPE Compliance (YOLOv8m, SH17) | Beta | mAP50 0.79 on 6 classes at 416 px (YOLOv8n and s scored 0.62 and 0.74; they are hidden in the app). Misses many items; see [model card](src/modules/ppe/MODEL_CARD.md). **Dataset is non-commercial.** |
+| Switch parts (anomaly detection, ResNet18) | Beta | Learns only from photos of good parts; see below. |
+| Light (YOLO11n, 3 part types) | Beta | 23/23 lamps right in 3-fold cross-validation on 23 photos; see below. |
 
 More modules are planned (Pose, Code Reader, Fire & Smoke, Surface Defect).
 
@@ -22,12 +24,24 @@ These photos show identifiable people: check your company policy and inform work
 ## Switch parts (good-only anomaly detection)
 The model is trained only on photos of good parts (`Good_Switch`). Anything that does not look like them is flagged as bad, including defect types never seen before.
 It is PatchCore style: a pretrained ResNet18 turns the middle square of the camera view into patch features, and each patch is compared with the nearest good patch (stored inside the ONNX file).
-The score is the worst patch. Above the threshold the part is BAD, the differing area is outlined, and one high-resolution photo is saved under **Flagged switch parts** (CSV export, delete).
+The score is the worst patch. Above the threshold the part is BAD, the differing area is outlined, and one high-resolution photo is saved under **Flagged parts** (CSV export, delete).
 Each bad part is photographed once; move or remove the part to re-arm. Frames are only judged when the part is held still and its purple glow is visible.
 Use it with the phone fixed over the fixture and the part inside the dashed square. Settings has a sensitivity slider.
 Rebuild after adding good photos: `cd training/switch && python3.11 -m venv .venv && .venv/bin/pip install torch torchvision onnx onnxruntime numpy pillow scikit-learn && .venv/bin/python build_switch.py <good_dir> <bad_dir>`.
 The script prints leave-one-out scores of the good photos (the threshold is 1.15 x their maximum) and writes `public/models/switch-anomaly-320.onnx` and `switch-meta.json`.
 Limits: built from 8 good photos, so expect false alarms until more good photos (30+, varied position and lighting) are added. The 42 photos in `Bad_Switch_Parts` were taken by hand outside the fixture, so they cannot measure accuracy; re-check with bad parts photographed in the fixture. Small defects and a mirrored logo may score low because patches are matched without their position.
+
+## Light (tail lamp parts check)
+Shows the back of a tail lamp to the camera. A YOLO11n detector finds the **washers** (round and oval), **grey caps** and **white pins**.
+The lamp is GOOD when it finds 2 washers, 4 grey caps and 2 white pins. Otherwise it is BAD, the screen says what is missing, and one
+high-resolution photo (parts marked, plus a plain copy) is saved under **Flagged parts** with the reason. The photo is checked again
+before saving. Each bad lamp is photographed once; take it out of view to re-arm. Settings: detector confidence (default 0.30) and auto-photo.
+Accuracy: 3-fold cross-validation on 23 photos (13 good, 10 bad: 7 with a grey cap missing, 3 with washers missing), each judged by a model that had not seen it:
+23/23 lamps right at confidence 0.25 and 0.35 (21/23 at 0.15, 22/23 at 0.5). That is a small test from one batch of lamps under office lighting; check it on the line.
+Defects other than a missing washer, grey cap or white pin (cracks, wrong bulb, wire colour) are not checked.
+Retrain: labels are in `training/light/labels.py` (from `candidates.py`, checked with `check_labels.py`);
+`cd training/light && ../switch/.venv/bin/python train_light.py cv` (cross-validation) and `... train_light.py final` (writes `public/models/light-parts-640.onnx`); `app_check.py` replays the app's counting on the photos.
+The photos (`Lighting/`) are not in git.
 
 ## Reject a part (photo + voice)
 On any camera screen, **Reject part** opens a capture bar. The camera stays live, so the operator can take up to 6 photos (📸 Capture), remove any with ×, then tap **Details** to open a form: part number, defect reason,

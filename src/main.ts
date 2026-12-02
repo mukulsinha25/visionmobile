@@ -54,11 +54,11 @@ function landing() {
   const openViol = () => void violationsScreen(show, landing);
   bViol.onclick = openViol; bViol2.onclick = openViol;
   void countViolations().then((n) => { bViol.textContent = bViol2.textContent = `⚠ PPE violations (${n})`; }).catch(() => {});
-  const bFlags = el('button', '', '🔘 Flagged switch parts');
-  const bFlags2 = el('button', 'reportsbtn', '🔘 Flagged switch parts');
+  const bFlags = el('button', '', '🔘 Flagged parts');
+  const bFlags2 = el('button', 'reportsbtn', '🔘 Flagged parts');
   const openFlags = () => void flagsScreen(show, landing);
   bFlags.onclick = openFlags; bFlags2.onclick = openFlags;
-  void countFlags().then((n) => { bFlags.textContent = bFlags2.textContent = `🔘 Flagged switch parts (${n})`; }).catch(() => {});
+  void countFlags().then((n) => { bFlags.textContent = bFlags2.textContent = `🔘 Flagged parts (${n})`; }).catch(() => {});
   menu.append(bReports, bViol, bFlags, el('p', 'privacy', `Version ${__BUILD__}`), el('p', 'privacy', 'Camera images are processed on this device and never uploaded. Rejection reports are saved on this device only. Voice input uses your browser\'s speech service.'));
   menuBtn.onclick = () => { menu.hidden = !menu.hidden; };
 

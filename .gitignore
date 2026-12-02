@@ -7,4 +7,10 @@ training/*.pt
 training/*.onnx
 .DS_Store
 training/switch/.venv
-Bad_Switch_Parts/
+/Bad_Switch_Parts/
+/Lighting/
+/Switch/
+training/light/data/
+training/light/*.pt
+training/light/*.log
+__pycache__/
