@@ -69,7 +69,7 @@ class AnomalyModule implements VisionModule<AnomalyResult> {
   private autoPhoto: boolean;
   private ctx: ModuleContext | null = null;
   constructor(private cfg: AnomalyConfig) {
-    this.metadata = { id: cfg.id, name: cfg.name, icon: cfg.icon, description: cfg.description, maturity: 'beta', sizeBytes: cfg.modelBytes, accent: cfg.accent };
+    this.metadata = { id: cfg.id, name: cfg.name, icon: cfg.icon, description: cfg.description, maturity: 'beta', sizeBytes: cfg.modelBytes, accent: cfg.accent, autoReject: true };
     this.sensKey = `visionkit.${cfg.id}.sensitivity`; this.autoKey = `visionkit.${cfg.id}.autoPhoto`;
     this.sensitivity = Number(localStorage.getItem(this.sensKey)) || 1;
     this.autoPhoto = localStorage.getItem(this.autoKey) !== 'off';
@@ -248,6 +248,6 @@ class AnomalyModule implements VisionModule<AnomalyResult> {
   dispose() { void this.session?.release(); }
 }
 export function anomalyEntry(cfg: AnomalyConfig): ModuleEntry {
-  const metadata: ModuleMetadata = { id: cfg.id, name: cfg.name, icon: cfg.icon, description: cfg.description, maturity: 'beta', sizeBytes: cfg.modelBytes, accent: cfg.accent };
+  const metadata: ModuleMetadata = { id: cfg.id, name: cfg.name, icon: cfg.icon, description: cfg.description, maturity: 'beta', sizeBytes: cfg.modelBytes, accent: cfg.accent, autoReject: true };
   return { metadata, create: async () => new AnomalyModule(cfg) };
 }

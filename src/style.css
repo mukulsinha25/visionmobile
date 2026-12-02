@@ -137,3 +137,6 @@ button.reject { background:#dc2626; color:#fff; flex:2; }
 .toast { position:absolute; left:8px; right:8px; top:56px; z-index:8; background:rgba(220,38,38,.92); color:#fff; border-radius:12px; padding:10px 12px; font-size:14px; font-weight:600; pointer-events:none; }
 .reportsbtn + .reportsbtn { margin-top:12px; }
 .rthumb { cursor:pointer; }
+.tabs { display:flex; gap:8px; margin:4px 0 12px; }
+.tabs .tab { flex:1; font-weight:600; }
+.tabs .tab.active { background:var(--accent); color:#fff; }

@@ -44,21 +44,16 @@ function landing() {
 
   const menu = el('div', 'menu');
   menu.hidden = true;
-  const bReports = el('button', '', '📋 Rejected parts');
-  const bReports2 = el('button', 'reportsbtn', '📋 Rejected parts');
-  const openReports = () => void reportsScreen(show, landing);
-  bReports.onclick = openReports; bReports2.onclick = openReports;
-  void countReports().then((n) => { bReports.textContent = bReports2.textContent = `📋 Rejected parts (${n})`; }).catch(() => {});
+  // Saved rejections are opened from the menu only (the landing page shows just the modules).
+  const bReports = el('button', '', '📋 Object Rejection');
+  bReports.onclick = () => void reportsScreen(show, landing);
+  void countReports().then((n) => { bReports.textContent = `📋 Object Rejection (${n})`; }).catch(() => {});
   const bViol = el('button', '', '⚠ PPE violations');
-  const bViol2 = el('button', 'reportsbtn', '⚠ PPE violations');
-  const openViol = () => void violationsScreen(show, landing);
-  bViol.onclick = openViol; bViol2.onclick = openViol;
-  void countViolations().then((n) => { bViol.textContent = bViol2.textContent = `⚠ PPE violations (${n})`; }).catch(() => {});
+  bViol.onclick = () => void violationsScreen(show, landing);
+  void countViolations().then((n) => { bViol.textContent = `⚠ PPE violations (${n})`; }).catch(() => {});
   const bFlags = el('button', '', '🔘 Flagged parts');
-  const bFlags2 = el('button', 'reportsbtn', '🔘 Flagged parts');
-  const openFlags = () => void flagsScreen(show, landing);
-  bFlags.onclick = openFlags; bFlags2.onclick = openFlags;
-  void countFlags().then((n) => { bFlags.textContent = bFlags2.textContent = `🔘 Flagged parts (${n})`; }).catch(() => {});
+  bFlags.onclick = () => void flagsScreen(show, landing);
+  void countFlags().then((n) => { bFlags.textContent = `🔘 Flagged parts (${n})`; }).catch(() => {});
   menu.append(bReports, bViol, bFlags, el('p', 'privacy', `Version ${__BUILD__}`), el('p', 'privacy', 'Camera images are processed on this device and never uploaded. Rejection reports are saved on this device only. Voice input uses your browser\'s speech service.'));
   menuBtn.onclick = () => { menu.hidden = !menu.hidden; };
 
@@ -82,7 +77,7 @@ function landing() {
   }
   root.append(bar, menu);
   if (reason) root.append(el('p', 'error', reason));
-  root.append(grid, bReports2, bViol2, bFlags2);
+  root.append(grid);
   show(root);
 }
 
@@ -119,6 +114,7 @@ async function cameraScreen(mod: VisionModule) {
   const overlay = el('canvas');
   const hud = el('div', 'hud', 'starting…');
   const bReject = el('button', 'reject-fab', '🚫 Reject part');
+  bReject.hidden = !!mod.metadata.autoReject; // modules that reject automatically do not need the manual button
   stage.append(video, overlay, hud, bReject);
   wrap.append(stage);
   const controls = el('div', 'controls');
@@ -257,7 +253,7 @@ async function cameraScreen(mod: VisionModule) {
     bar.hidden = false; bReject.hidden = true; renderBar(); fit();
   };
   const exitReject = () => {
-    bar.hidden = true; bReject.hidden = false; shots = []; draft = undefined; fit();
+    bar.hidden = true; bReject.hidden = !!mod.metadata.autoReject; shots = []; draft = undefined; fit();
   };
   bReject.onclick = enterReject;
   bCancelReject.onclick = exitReject;

@@ -11,6 +11,8 @@ export interface ModuleMetadata {
   note?: string;
   /** Card badge color on the landing page. */
   accent?: string;
+  /** The module flags and photographs bad parts itself, so the manual "Reject part" button is hidden. */
+  autoReject?: boolean;
   /** Optional model choices shown on the card; the first is the default. */
   variants?: ModelVariant[];
 }

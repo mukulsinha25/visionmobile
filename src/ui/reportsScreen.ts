@@ -6,7 +6,7 @@ export async function reportsScreen(show: (...n: Node[]) => void, back: () => vo
   const top = el('div', 'toprow');
   const bBack = el('button', '', '‹ Back'); bBack.onclick = back;
   top.append(bBack);
-  root.append(top, el('h1', '', 'Rejected parts'));
+  root.append(top, el('h1', '', 'Object Rejection'));
   const reports = await listReports();
   if (!reports.length) {
     root.append(el('p', 'sub', 'No rejected parts yet. Use "Reject part" on the camera screen.'));

@@ -3,6 +3,7 @@ import { fetchWithProgress } from '../../core/download';
 import { YoloRunner, type Box } from '../../core/yolo';
 import { makeThumb } from '../../core/imaging';
 import { addFlag } from '../../core/switchFlags';
+import { fitLayout, type Spot } from './layout';
 /**
  * Tail lamp check: a YOLO11n detector finds the washers, grey caps and white pins on the back of the lamp.
  * The lamp is GOOD when all of them are found (2 washers, 4 grey caps, 2 white pins), otherwise BAD and photographed.
@@ -33,9 +34,42 @@ const metadata: ModuleMetadata = {
   maturity: 'beta',
   sizeBytes: MODEL_BYTES,
   accent: '#d97706',
+  autoReject: true,
 };
 type State = 'nolamp' | 'checking' | 'ok' | 'bad' | 'flagged';
-export interface LightResult { state: State; boxes: Box[]; counts: number[]; missing: string; }
+export interface LightResult {
+  state: State; boxes: Box[]; counts: number[]; missing: string;
+  /** Places where a part should be but none was found (from the fitted lamp layout), and the lamp size in pixels. */
+  holes: Spot[]; scale: number;
+}
+/**
+ * What is missing and where. With a fitted layout, every layout spot without a part is missing (this also catches a
+ * missing part hidden by a false detection elsewhere). Without one (too few parts found), fall back to counting.
+ */
+export function assess(boxes: Box[]): { counts: number[]; missing: string; holes: Spot[]; scale: number } {
+  const counts = countParts(boxes);
+  const fit = fitLayout(boxes.map((b) => ({ cls: b.cls, x: b.x + b.w / 2, y: b.y + b.h / 2 })));
+  if (!fit) return { counts, missing: missingText(counts), holes: [], scale: 0 };
+  const holes = fit.spots.filter((s) => !s.found);
+  const short = PARTS.map(() => 0);
+  for (const h of holes) short[h.cls]++;
+  const placed = PARTS.map((p, k) => p.need - short[k]); // parts found at their places; extra detections elsewhere do not count
+  return { counts: placed, missing: missingText(placed), holes, scale: fit.scale };
+}
+/** Red ring and label at each missing part. */
+function drawHoles(g: CanvasRenderingContext2D, holes: Spot[], scale: number, flipX: (x: number) => number, W: number) {
+  const r = Math.max(14, scale * 0.13), fs = Math.max(13, Math.round(W / 45));
+  g.lineWidth = Math.max(4, W / 160); g.strokeStyle = '#ef4444';
+  g.font = `800 ${fs}px system-ui, sans-serif`; g.textBaseline = 'middle';
+  for (const h of holes) {
+    const x = flipX(h.x);
+    g.beginPath(); g.arc(x, h.y, r, 0, Math.PI * 2); g.stroke();
+    const t = `missing ${PARTS[h.cls].one}`, tw = g.measureText(t).width + 12;
+    const tx = Math.min(Math.max(4, x - tw / 2), W - tw - 4), ty = h.y + r + fs * 0.9;
+    g.fillStyle = '#ef4444'; g.fillRect(tx, ty - fs * 0.7, tw, fs * 1.4);
+    g.fillStyle = '#fff'; g.fillText(t, tx + 6, ty);
+  }
+}
 /** Overlap of two boxes as a share of the smaller one. */
 function overlapSmall(a: Box, b: Box): number {
   const ix = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
@@ -88,24 +122,23 @@ class Light implements VisionModule<LightResult> {
   }
   async infer(frame: Frame): Promise<LightResult> {
     const boxes = dedupe((await this.runner.detect(frame)).boxes.filter((b) => b.score >= this.conf));
-    const counts = countParts(boxes);
-    const missing = missingText(counts);
     if (boxes.length < MIN_PARTS_IN_VIEW) {
       this.lastVerdict = null; this.run = 0;
       if (++this.emptyRun >= REARM_EMPTY_FRAMES) this.armed = true; // lamp taken away: the next bad lamp gets its own photo
-      return { state: 'nolamp', boxes, counts, missing };
+      return { state: 'nolamp', boxes, counts: countParts(boxes), missing: '', holes: [], scale: 0 };
     }
+    const { counts, missing, holes, scale } = assess(boxes);
     this.emptyRun = 0;
     const verdict = missing ? 'bad' : 'ok';
     this.run = verdict === this.lastVerdict ? this.run + 1 : 1;
     this.lastVerdict = verdict;
-    if (this.run < STABLE_FRAMES) return { state: 'checking', boxes, counts, missing };
-    if (verdict === 'ok') return { state: 'ok', boxes, counts, missing };
+    if (this.run < STABLE_FRAMES) return { state: 'checking', boxes, counts, missing, holes, scale };
+    if (verdict === 'ok') return { state: 'ok', boxes, counts, missing, holes, scale };
     if (this.armed && this.autoPhoto && !this.capturing && Date.now() - this.flaggedAt > COOLDOWN_MS) {
       this.armed = false;
       void this.flag(frame, missing);
     }
-    return { state: this.armed ? 'bad' : 'flagged', boxes, counts, missing };
+    return { state: this.armed ? 'bad' : 'flagged', boxes, counts, missing, holes, scale };
   }
   /** One high-resolution photo with the parts found marked, the same photo without drawing, and what was missing. */
   private async flag(preview: HTMLVideoElement, missingLive: string) {
@@ -116,7 +149,8 @@ class Light implements VisionModule<LightResult> {
       bmp = await createImageBitmap(still ?? preview);
       // Check the photo itself: it is sharper than the preview, and the boxes must fit the photo.
       const found = dedupe((await this.runner.detect(bmp)).boxes.filter((b) => b.score >= this.conf));
-      const missing = found.length >= MIN_PARTS_IN_VIEW ? missingText(countParts(found)) : missingLive;
+      const a = found.length >= MIN_PARTS_IN_VIEW ? assess(found) : null;
+      const missing = a ? a.missing : missingLive;
       if (!missing) { this.ctx?.notify('Looked again in the photo: all parts found, not flagged'); return; }
       const scale = Math.min(1, 2200 / Math.max(bmp.width, bmp.height));
       const W = Math.round(bmp.width * scale), H = Math.round(bmp.height * scale);
@@ -127,6 +161,7 @@ class Light implements VisionModule<LightResult> {
       g.drawImage(clean, 0, 0);
       g.lineWidth = Math.max(3, W / 350);
       for (const b of found) { g.strokeStyle = PARTS[b.cls].color; g.strokeRect(b.x * scale, b.y * scale, b.w * scale, b.h * scale); }
+      if (a) drawHoles(g, a.holes.map((h) => ({ ...h, x: h.x * scale, y: h.y * scale })), a.scale * scale, (x) => x, W);
       const fs = Math.max(18, Math.round(W / 30));
       g.font = `800 ${fs}px system-ui, sans-serif`; g.textBaseline = 'top';
       const text = `BAD · missing ${missing}`;
@@ -177,6 +212,7 @@ class Light implements VisionModule<LightResult> {
     const flipX = (x: number, w: number) => (mirror ? W - x - w : x);
     ctx.lineWidth = Math.max(2, W / 400);
     for (const b of r.boxes) { ctx.strokeStyle = PARTS[b.cls].color; ctx.strokeRect(flipX(b.x, b.w), b.y, b.w, b.h); }
+    if (r.state === 'bad' || r.state === 'flagged') drawHoles(ctx, r.holes, r.scale, (x) => (mirror ? W - x : x), W);
     const color = r.state === 'bad' || r.state === 'flagged' ? '#ef4444' : r.state === 'ok' ? '#22c55e' : '#64748b';
     const counts = PARTS.map((p, k) => `${r.counts[k]}/${p.need} ${p.many}`).join(' · ');
     const head = {
