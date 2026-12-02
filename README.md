@@ -13,6 +13,12 @@ Manufacturing vision AI that runs entirely in your phone's browser. No video or 
 
 More modules are planned (Pose, Code Reader, Fire & Smoke, Surface Defect).
 
+## PPE violation photos
+In PPE Compliance, when someone is missing required PPE for about a second, the app saves one photo of that person, cropped
+tighter on the face when the face is small or not sharp. Photos are listed under **PPE violations** (CSV export, delete) and stay
+on the device. People far from the camera are skipped because the detector is unreliable at that size. Turn it off in Settings.
+These photos show identifiable people: check your company policy and inform workers first.
+
 ## Reject a part (photo + voice)
 On any camera screen, **Reject part** opens a capture bar. The camera stays live, so the operator can take up to 6 photos (📸 Capture), remove any with ×, then tap **Details** to open a form: part number, defect reason,
 quantity, station/line, operator and timestamp. "Add more photos" in the form goes back to the camera without losing what was typed. Tap the mic (or hold it) and speak in Hindi, English or mixed

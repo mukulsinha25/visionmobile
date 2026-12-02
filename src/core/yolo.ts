@@ -41,8 +41,20 @@ export class YoloRunner {
     this.backend = backend;
   }
 
-  async detect(frame: HTMLVideoElement): Promise<{ boxes: Box[]; frameW: number; frameH: number }> {
-    const S = this.size, fw = frame.videoWidth, fh = frame.videoHeight;
+  /** `classes` overrides the constructor's class list for this call (e.g. to also look for faces in a still photo). */
+  detect(frame: HTMLVideoElement | ImageBitmap, classes?: number[]): Promise<{ boxes: Box[]; frameW: number; frameH: number }> {
+    // The input buffer and canvas are shared, so run one detection at a time (live frames and still photos can overlap).
+    const run = this.queue.then(() => this.detectNow(frame, classes));
+    this.queue = run.then(() => undefined, () => undefined);
+    return run;
+  }
+
+  private queue: Promise<void> = Promise.resolve();
+
+  private async detectNow(frame: HTMLVideoElement | ImageBitmap, classes?: number[]): Promise<{ boxes: Box[]; frameW: number; frameH: number }> {
+    const S = this.size;
+    const fw = frame instanceof HTMLVideoElement ? frame.videoWidth : frame.width;
+    const fh = frame instanceof HTMLVideoElement ? frame.videoHeight : frame.height;
     let sx: number, sy: number, padX = 0, padY = 0;
     if (this.resize === 'stretch') {
       this.cctx.drawImage(frame, 0, 0, S, S);
@@ -67,7 +79,7 @@ export class YoloRunner {
     const data = (o.data as Float32Array).slice();
     const [, nAttr, nBox] = o.dims as number[];
     inTensor.dispose(); o.dispose();
-    const ids = this.classes ?? Array.from({ length: nAttr - 4 }, (_, c) => c);
+    const ids = classes ?? this.classes ?? Array.from({ length: nAttr - 4 }, (_, c) => c);
     const boxes: Box[] = [];
     for (let i = 0; i < nBox; i++) {
       let best = 0, cls = -1;

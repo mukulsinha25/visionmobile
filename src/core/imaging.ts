@@ -42,3 +42,28 @@ export async function makeThumb(src: Blob | HTMLCanvasElement, size = 240): Prom
   const out = await canvasToBlob(c, 'image/jpeg', 0.7);
   return out ?? new Blob();
 }
+
+/**
+ * Sharpness score of an image region: variance of the Laplacian of a grayscale copy.
+ * The region is measured at its own pixel size (capped at 128 px on the long side), never enlarged,
+ * so a small but sharp face is not mistaken for a blurry one. Higher is sharper.
+ */
+export function sharpness(src: CanvasImageSource, sx: number, sy: number, sw: number, sh: number): number {
+  const k = Math.min(1, 128 / Math.max(sw, sh));
+  const W = Math.max(8, Math.round(sw * k)), H = Math.max(8, Math.round(sh * k));
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(src, sx, sy, sw, sh, 0, 0, W, H);
+  const d = g.getImageData(0, 0, W, H).data;
+  const gray = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) gray[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+  let sum = 0, sum2 = 0, n = 0;
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    const i = y * W + x;
+    const l = gray[i - 1] + gray[i + 1] + gray[i - W] + gray[i + W] - 4 * gray[i];
+    sum += l; sum2 += l * l; n++;
+  }
+  c.width = c.height = 0;
+  const mean = sum / n;
+  return sum2 / n - mean * mean;
+}

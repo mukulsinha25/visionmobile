@@ -133,3 +133,7 @@ button.reject { background:#dc2626; color:#fff; flex:2; }
 .inputwrap input { padding-right:44px; }
 .clearbtn { position:absolute; right:4px; top:50%; transform:translateY(-50%); min-height:36px; width:36px; padding:0; border-radius:99px; background:transparent; color:var(--muted); }
 .field textarea { font:inherit; font-size:16px; color:var(--fg); background:var(--card); border:1px solid #d1d5db; border-radius:10px; padding:12px; width:100%; resize:vertical; }
+
+.toast { position:absolute; left:8px; right:8px; top:56px; z-index:8; background:rgba(220,38,38,.92); color:#fff; border-radius:12px; padding:10px 12px; font-size:14px; font-weight:600; pointer-events:none; }
+.reportsbtn + .reportsbtn { margin-top:12px; }
+.rthumb { cursor:pointer; }

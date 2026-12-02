@@ -9,6 +9,8 @@ import { countReports } from './core/reports';
 import { openRejectForm, type Draft, type Face, type Shot } from './ui/rejectForm';
 import { makeThumb, normalizeStill } from './core/imaging';
 import { reportsScreen } from './ui/reportsScreen';
+import { violationsScreen } from './ui/violationsScreen';
+import { countViolations } from './core/violations';
 
 const app = document.getElementById('app')!;
 const BADGES = { ready: 'Ready', beta: 'Beta', demo: 'Demo – needs plant data' } as const;
@@ -45,7 +47,12 @@ function landing() {
   const openReports = () => void reportsScreen(show, landing);
   bReports.onclick = openReports; bReports2.onclick = openReports;
   void countReports().then((n) => { bReports.textContent = bReports2.textContent = `📋 Rejected parts (${n})`; }).catch(() => {});
-  menu.append(bReports, el('p', 'privacy', `Version ${__BUILD__}`), el('p', 'privacy', 'Camera images are processed on this device and never uploaded. Rejection reports are saved on this device only. Voice input uses your browser\'s speech service.'));
+  const bViol = el('button', '', '⚠ PPE violations');
+  const bViol2 = el('button', 'reportsbtn', '⚠ PPE violations');
+  const openViol = () => void violationsScreen(show, landing);
+  bViol.onclick = openViol; bViol2.onclick = openViol;
+  void countViolations().then((n) => { bViol.textContent = bViol2.textContent = `⚠ PPE violations (${n})`; }).catch(() => {});
+  menu.append(bReports, bViol, el('p', 'privacy', `Version ${__BUILD__}`), el('p', 'privacy', 'Camera images are processed on this device and never uploaded. Rejection reports are saved on this device only. Voice input uses your browser\'s speech service.'));
   menuBtn.onclick = () => { menu.hidden = !menu.hidden; };
 
   const reason = unsupportedReason();
@@ -68,7 +75,7 @@ function landing() {
   }
   root.append(bar, menu);
   if (reason) root.append(el('p', 'error', reason));
-  root.append(grid, bReports2);
+  root.append(grid, bReports2, bViol2);
   show(root);
 }
 
@@ -142,6 +149,10 @@ async function cameraScreen(mod: VisionModule) {
   let torchOn = false;
   let running = true, paused = false, last: unknown = null;
   const octx = overlay.getContext('2d')!;
+  const notify = (text: string) => {
+    const t = el('div', 'toast', text); stage.append(t); setTimeout(() => t.remove(), 4500);
+  };
+  mod.attach?.({ takeStill: async () => (await cam.takeStill())?.blob ?? null, notify });
 
   const startCam = async (facing: 'user' | 'environment') => {
     await cam.start(facing);

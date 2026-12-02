@@ -22,30 +22,9 @@ export interface Report {
   operatorThumb?: Blob;
 }
 
-const DB = 'visionkit';
-const STORE = 'reports';
+import { tx } from './db';
 
-function open(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'id', autoIncrement: true });
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-
-async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  const db = await open();
-  return new Promise((resolve, reject) => {
-    const t = db.transaction(STORE, mode);
-    const r = fn(t.objectStore(STORE));
-    t.oncomplete = () => { db.close(); resolve(r.result); };
-    t.onerror = () => { db.close(); reject(t.error); };
-    t.onabort = () => { db.close(); reject(t.error); };
-  });
-}
-
-export const addReport = (r: Report) => tx<IDBValidKey>('readwrite', (s) => s.add(r));
+export const addReport = (r: Report) => tx<IDBValidKey>('reports', 'readwrite', (s) => s.add(r));
 /** Older reports stored a single `photo`; expose them as `photos` too. */
 const normalize = (r: Report & { photo?: Blob; reasonId?: string }): Report => ({
   ...r,
@@ -54,9 +33,9 @@ const normalize = (r: Report & { photo?: Blob; reasonId?: string }): Report => (
   reasons: r.reasons ?? (r.reason ? [r.reason] : []),
 });
 export const listReports = async () =>
-  (await tx<Report[]>('readonly', (s) => s.getAll())).map(normalize).sort((a, b) => b.createdAt - a.createdAt);
-export const deleteReport = (id: number) => tx<undefined>('readwrite', (s) => s.delete(id));
-export const countReports = () => tx<number>('readonly', (s) => s.count());
+  (await tx<Report[]>('reports', 'readonly', (s) => s.getAll())).map(normalize).sort((a, b) => b.createdAt - a.createdAt);
+export const deleteReport = (id: number) => tx<undefined>('reports', 'readwrite', (s) => s.delete(id));
+export const countReports = () => tx<number>('reports', 'readonly', (s) => s.count());
 
 const csvCell = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
 

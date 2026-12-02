@@ -33,6 +33,14 @@ export interface DrawOptions {
 
 export type Frame = HTMLVideoElement;
 
+/** What the camera screen offers a module that needs more than the live preview. */
+export interface ModuleContext {
+  /** A high-resolution photo (about 8 MP) from the active camera, or null if the browser cannot take one. */
+  takeStill(): Promise<Blob | null>;
+  /** Short message shown on the camera screen for a few seconds. */
+  notify(text: string): void;
+}
+
 export interface VisionModule<R = unknown> {
   metadata: ModuleMetadata;
   load(onProgress: LoadProgress): Promise<void>;
@@ -44,6 +52,8 @@ export interface VisionModule<R = unknown> {
   variantLabel?: string;
   /** Optional module-specific settings UI, opened from a gear button on the camera screen. */
   settingsPanel?(): HTMLElement;
+  /** Called once after load, with the camera screen's helpers. */
+  attach?(ctx: ModuleContext): void;
   dispose?(): void;
 }
 

@@ -1,7 +1,10 @@
-import type { DrawOptions, Frame, LoadProgress, ModelVariant, ModuleEntry, ModuleMetadata, VisionModule } from '../../core/module';
+import type { DrawOptions, Frame, LoadProgress, ModelVariant, ModuleContext, ModuleEntry, ModuleMetadata, VisionModule } from '../../core/module';
 import { fetchWithProgress } from '../../core/download';
 import { YoloRunner, type Box } from '../../core/yolo';
 import { assess, PPE_ITEMS, type PersonStatus, type PpeItem } from './assess';
+import { faceOf, MIN_PERSON_HEIGHT, planCrop, ViolationTracker } from './violation';
+import { makeThumb, sharpness } from '../../core/imaging';
+import { addViolation } from '../../core/violations';
 
 const INPUT = 416;
 interface Variant extends ModelVariant { file: string; label2: string; }
@@ -14,6 +17,10 @@ const VARIANTS: Variant[] = [
 const DEFAULT_VARIANT = VARIANTS.find((v) => v.id === 'm')!;
 // SH17 class ids (official sh17.yaml order) for: person, helmet, vest, gloves, glasses, mask. Must match PPE_CLASSES order.
 const SH17_IDS = [0, 10, 16, 9, 8, 5];
+// Face and head classes of the same model, used only to frame the violation photo.
+const FACE_ID = 3, HEAD_ID = 12;
+const AUTO_KEY = 'visionkit.ppe.autoPhoto';
+const COOLDOWN_MS = 4000;
 const STORAGE_KEY = 'visionkit.ppe.required';
 
 const metadata: ModuleMetadata = {
@@ -47,6 +54,13 @@ class Ppe implements VisionModule<PpeResult> {
   private required = loadRequired();
   constructor(private variant: Variant) { this.variantLabel = variant.label2; }
   private runner = new YoloRunner(INPUT, 'letterbox', 0.3, 0.5, SH17_IDS);
+  private ctx: ModuleContext | null = null;
+  private tracker = new ViolationTracker();
+  private capturing = false;
+  private lastCaptureAt = 0;
+  private autoPhoto = localStorage.getItem(AUTO_KEY) !== 'off'; // on by default
+
+  attach(ctx: ModuleContext) { this.ctx = ctx; }
 
   async load(onProgress: LoadProgress) {
     let buf: ArrayBuffer | null = await fetchWithProgress(`${import.meta.env.BASE_URL}models/${this.variant.file}`, onProgress, this.variant.sizeBytes);
@@ -57,7 +71,50 @@ class Ppe implements VisionModule<PpeResult> {
 
   async infer(frame: Frame): Promise<PpeResult> {
     const { boxes, frameW, frameH } = await this.runner.detect(frame);
-    return { boxes, people: assess(boxes, this.required), frameW, frameH };
+    const people = assess(boxes, this.required);
+    // Always update the tracker so it follows people; take a photo only when someone has been in violation long enough.
+    const due = this.tracker.update(people, frameH);
+    if (due && this.autoPhoto && this.ctx && !this.capturing && Date.now() - this.lastCaptureAt > COOLDOWN_MS) void this.captureViolation(frame);
+    return { boxes, people, frameW, frameH };
+  }
+
+  /** One high-resolution photo, then one cropped picture per person who is missing required PPE (face zoom when needed). */
+  private async captureViolation(preview: HTMLVideoElement) {
+    this.capturing = true;
+    let bmp: ImageBitmap | null = null;
+    try {
+      const still = await this.ctx!.takeStill();
+      bmp = await createImageBitmap(still ?? preview); // falls back to the preview frame if no still can be taken
+      // Look again in the photo itself: positions in the preview do not map exactly onto a differently framed still.
+      const ppe = (await this.runner.detect(bmp)).boxes;
+      const violators = assess(ppe, this.required).filter((p) => !p.compliant && p.person.h >= bmp!.height * MIN_PERSON_HEIGHT)
+        .sort((a, b) => b.person.w * b.person.h - a.person.w * a.person.h).slice(0, 3);
+      if (!violators.length) return; // they put it on, or left the view, before the photo was taken
+      const faces = (await this.runner.detect(bmp, [FACE_ID, HEAD_ID])).boxes; // cls 0 = face, 1 = head
+      const W = bmp.width, H = bmp.height;
+      for (const v of violators) {
+        const face = faceOf(v.person, faces.filter((b) => b.cls === 0), faces.filter((b) => b.cls === 1));
+        const sharp = face ? sharpness(bmp, face.x, face.y, face.w, face.h) : 0;
+        const { rect, clarity } = planCrop(v.person, face, sharp, W, H);
+        const c = document.createElement('canvas'); c.width = Math.round(rect.w); c.height = Math.round(rect.h);
+        c.getContext('2d')!.drawImage(bmp, rect.x, rect.y, rect.w, rect.h, 0, 0, c.width, c.height);
+        const photo = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', 0.88));
+        if (!photo) continue;
+        await addViolation({
+          createdAt: Date.now(), module: metadata.name, missing: v.missing, required: [...this.required], faceClarity: clarity,
+          width: c.width, height: c.height, photo, thumb: await makeThumb(c),
+        });
+        c.width = c.height = 0;
+        this.ctx!.notify(`PPE violation photo saved · missing ${v.missing.map((m) => LABELS[m]).join(', ')}${clarity === 'clear' ? '' : clarity === 'zoomed' ? ' · zoomed on face' : ' · face not clear'}`);
+      }
+      this.tracker.markCaptured();
+    } catch (e) {
+      this.ctx?.notify(`Could not save violation photo: ${(e as Error).message}`);
+    } finally {
+      bmp?.close();
+      this.lastCaptureAt = Date.now();
+      this.capturing = false;
+    }
   }
 
   settingsPanel(): HTMLElement {
@@ -80,6 +137,13 @@ class Ppe implements VisionModule<PpeResult> {
       label.append(cb, LABELS[item]);
       box.append(label);
     }
+    const auto = document.createElement('label');
+    auto.style.cssText = 'display:flex;align-items:center;gap:10px;padding:12px 0 4px;font-size:15px;border-top:1px solid #475569;margin-top:8px';
+    const acb = document.createElement('input');
+    acb.type = 'checkbox'; acb.checked = this.autoPhoto; acb.style.cssText = 'width:22px;height:22px';
+    acb.onchange = () => { this.autoPhoto = acb.checked; localStorage.setItem(AUTO_KEY, acb.checked ? 'on' : 'off'); };
+    auto.append(acb, 'Photo when someone is missing required PPE');
+    box.append(auto);
     return box;
   }
 

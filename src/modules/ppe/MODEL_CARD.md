@@ -15,6 +15,24 @@ Each PPE box is assigned to the smallest person box that contains its center. He
 upper 45% of that person box. A person is "Compliant" when every item the user marked as required (gear button) was found.
 Gloves count as present if at least one glove is found on that person. The default requirement is helmet + vest.
 
+## Violation photos
+When a person is missing required PPE for about 0.7 s (3+ frames in a row), the app takes one high-resolution still (about 8 MP),
+runs the detector again on that still, and saves one cropped photo per person in violation (up to 3 per still) in **PPE violations**.
+Each person is photographed once while they stay in view; there is a 4 s pause between photos. It can be turned off in Settings.
+
+Face framing: the same model's *face* and *head* classes locate the face in the still.
+- Face at least 140 px and sharp: the photo shows the whole person (`Face clear`).
+- Face smaller, or no face found: the photo is cropped to head and shoulders (`Zoomed on face` / `Face not clear`).
+  This is a crop of the 8 MP photo (digital zoom). It cannot add detail the camera did not capture, and the app does not
+  control the camera's optical zoom.
+- Sharpness is the variance of the Laplacian of the face region. The cutoff (40) was chosen on 147 labelled faces from the
+  test set: sharp faces scored 110 or more (10th percentile), the same faces blurred scored 13 or less.
+
+People shorter than a quarter of the frame height are ignored for photos. In testing, the model reported "missing helmet" on
+distant workers who were wearing hard hats, and a photo log of false violations would be misleading. Stand within a few meters.
+
+Violation photos show identifiable people. Check your company policy and inform workers before using this feature.
+
 ## Accuracy (measured)
 Scored with `training/ppe/eval_sh17_weights.py` on 810 test images, 6 classes only, from the original fp32 `.pt` weights:
 
