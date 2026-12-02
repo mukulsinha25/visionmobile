@@ -11,6 +11,8 @@ import { makeThumb, normalizeStill } from './core/imaging';
 import { reportsScreen } from './ui/reportsScreen';
 import { violationsScreen } from './ui/violationsScreen';
 import { countViolations } from './core/violations';
+import { flagsScreen } from './ui/flagsScreen';
+import { countFlags } from './core/switchFlags';
 
 const app = document.getElementById('app')!;
 const BADGES = { ready: 'Ready', beta: 'Beta', demo: 'Demo – needs plant data' } as const;
@@ -52,7 +54,12 @@ function landing() {
   const openViol = () => void violationsScreen(show, landing);
   bViol.onclick = openViol; bViol2.onclick = openViol;
   void countViolations().then((n) => { bViol.textContent = bViol2.textContent = `⚠ PPE violations (${n})`; }).catch(() => {});
-  menu.append(bReports, bViol, el('p', 'privacy', `Version ${__BUILD__}`), el('p', 'privacy', 'Camera images are processed on this device and never uploaded. Rejection reports are saved on this device only. Voice input uses your browser\'s speech service.'));
+  const bFlags = el('button', '', '🔘 Flagged switch parts');
+  const bFlags2 = el('button', 'reportsbtn', '🔘 Flagged switch parts');
+  const openFlags = () => void flagsScreen(show, landing);
+  bFlags.onclick = openFlags; bFlags2.onclick = openFlags;
+  void countFlags().then((n) => { bFlags.textContent = bFlags2.textContent = `🔘 Flagged switch parts (${n})`; }).catch(() => {});
+  menu.append(bReports, bViol, bFlags, el('p', 'privacy', `Version ${__BUILD__}`), el('p', 'privacy', 'Camera images are processed on this device and never uploaded. Rejection reports are saved on this device only. Voice input uses your browser\'s speech service.'));
   menuBtn.onclick = () => { menu.hidden = !menu.hidden; };
 
   const reason = unsupportedReason();
@@ -75,7 +82,7 @@ function landing() {
   }
   root.append(bar, menu);
   if (reason) root.append(el('p', 'error', reason));
-  root.append(grid, bReports2, bViol2);
+  root.append(grid, bReports2, bViol2, bFlags2);
   show(root);
 }
 

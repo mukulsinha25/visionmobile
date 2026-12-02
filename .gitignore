@@ -6,3 +6,5 @@ training/pip.log
 training/*.pt
 training/*.onnx
 .DS_Store
+training/switch/.venv
+Bad_Switch_Parts/

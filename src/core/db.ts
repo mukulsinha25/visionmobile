@@ -1,12 +1,12 @@
-/** One IndexedDB database for everything stored on the device. Version 2 added the `violations` store. */
+/** One IndexedDB database for everything stored on the device. Version 2 added `violations`, version 3 added `flags` (Switch parts). */
 const DB = 'visionkit';
-export type StoreName = 'reports' | 'violations';
+export type StoreName = 'reports' | 'violations' | 'flags';
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 2);
+    const req = indexedDB.open(DB, 3);
     req.onupgradeneeded = () => {
-      for (const name of ['reports', 'violations'] as StoreName[]) {
+      for (const name of ['reports', 'violations', 'flags'] as StoreName[]) {
         if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name, { keyPath: 'id', autoIncrement: true });
       }
     };

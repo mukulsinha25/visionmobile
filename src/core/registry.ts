@@ -1,6 +1,7 @@
 import type { ModuleEntry } from './module';
 import { objectDetectionEntry } from '../modules/object-detection';
 import { ppeEntry } from '../modules/ppe';
+import { switchEntry } from '../modules/switch';
 
 /** Adding a module = one folder in src/modules + one entry here. */
-export const registry: ModuleEntry[] = [objectDetectionEntry, ppeEntry];
+export const registry: ModuleEntry[] = [objectDetectionEntry, ppeEntry, switchEntry];

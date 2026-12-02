@@ -19,6 +19,16 @@ tighter on the face when the face is small or not sharp. Photos are listed under
 on the device. People far from the camera are skipped because the detector is unreliable at that size. Turn it off in Settings.
 These photos show identifiable people: check your company policy and inform workers first.
 
+## Switch parts (good-only anomaly detection)
+The model is trained only on photos of good parts (`Good_Switch`). Anything that does not look like them is flagged as bad, including defect types never seen before.
+It is PatchCore style: a pretrained ResNet18 turns the middle square of the camera view into patch features, and each patch is compared with the nearest good patch (stored inside the ONNX file).
+The score is the worst patch. Above the threshold the part is BAD, the differing area is outlined, and one high-resolution photo is saved under **Flagged switch parts** (CSV export, delete).
+Each bad part is photographed once; move or remove the part to re-arm. Frames are only judged when the part is held still and its purple glow is visible.
+Use it with the phone fixed over the fixture and the part inside the dashed square. Settings has a sensitivity slider.
+Rebuild after adding good photos: `cd training/switch && python3.11 -m venv .venv && .venv/bin/pip install torch torchvision onnx onnxruntime numpy pillow scikit-learn && .venv/bin/python build_switch.py <good_dir> <bad_dir>`.
+The script prints leave-one-out scores of the good photos (the threshold is 1.15 x their maximum) and writes `public/models/switch-anomaly-320.onnx` and `switch-meta.json`.
+Limits: built from 8 good photos, so expect false alarms until more good photos (30+, varied position and lighting) are added. The 42 photos in `Bad_Switch_Parts` were taken by hand outside the fixture, so they cannot measure accuracy; re-check with bad parts photographed in the fixture. Small defects and a mirrored logo may score low because patches are matched without their position.
+
 ## Reject a part (photo + voice)
 On any camera screen, **Reject part** opens a capture bar. The camera stays live, so the operator can take up to 6 photos (📸 Capture), remove any with ×, then tap **Details** to open a form: part number, defect reason,
 quantity, station/line, operator and timestamp. "Add more photos" in the form goes back to the camera without losing what was typed. Tap the mic (or hold it) and speak in Hindi, English or mixed
