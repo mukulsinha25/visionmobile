@@ -14,3 +14,4 @@ training/light/data/
 training/light/*.pt
 training/light/*.log
 __pycache__/
+training/switch/*.log

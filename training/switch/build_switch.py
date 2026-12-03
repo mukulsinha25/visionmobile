@@ -19,8 +19,8 @@ S = 320                      # model input size (center square of the frame is r
 BANK = 4096                  # patches kept in the memory bank (greedy coreset)
 AUGS = 10                    # augmented copies per good photo
 SEED = 0
-GOOD = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser('~/Downloads/Good_Switch')
-BAD = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(__file__), '../../Bad_Switch_Parts')
+GOOD = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), '../../Switch/Good_Switch')
+BAD = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(__file__), '../../Switch/Bad_Switch_Parts')
 OUT = os.path.join(os.path.dirname(__file__), '../../public/models')
 torch.manual_seed(SEED); random.seed(SEED); np.random.seed(SEED)
 torch.set_num_threads(os.cpu_count() or 4)
@@ -29,6 +29,16 @@ torch.set_num_threads(os.cpu_count() or 4)
 def center_square(im: Image.Image) -> Image.Image:
     w, h = im.size; s = min(w, h)
     return im.crop(((w - s) // 2, (h - s) // 2, (w - s) // 2 + s, (h - s) // 2 + s)).resize((S, S), Image.BILINEAR)
+
+
+def unique(paths):
+    """Drop copies (same photo saved twice, or a smaller WhatsApp copy): they would make held-out scores too low."""
+    keep, seen = [], []
+    for p in paths:
+        g = np.asarray(ImageOps.exif_transpose(Image.open(p)).convert('L').resize((96, 128)), float)
+        if any(np.abs(g - q).mean() < 3 for q in seen): print('  skip copy', os.path.basename(p)); continue
+        seen.append(g); keep.append(p)
+    return keep
 
 
 def load(path):
@@ -113,7 +123,7 @@ def score(ext, bank, im):
 
 def main():
     ext = Extractor().eval()
-    paths = sorted(glob.glob(os.path.join(GOOD, '*.jp*g')) + glob.glob(os.path.join(GOOD, '*.png')))
+    paths = unique(sorted(glob.glob(os.path.join(GOOD, '*.jp*g')) + glob.glob(os.path.join(GOOD, '*.png'))))
     assert len(paths) >= 3, f'need good photos in {GOOD}'
     good = [load(p) for p in paths]
     print(f'{len(good)} good photos from {GOOD}')

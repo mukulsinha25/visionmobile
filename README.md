@@ -29,7 +29,7 @@ Each bad part is photographed once; move or remove the part to re-arm. Frames ar
 Use it with the phone fixed over the fixture and the part inside the dashed square. Settings has a sensitivity slider.
 Rebuild after adding good photos: `cd training/switch && python3.11 -m venv .venv && .venv/bin/pip install torch torchvision onnx onnxruntime numpy pillow scikit-learn && .venv/bin/python build_switch.py <good_dir> <bad_dir>`.
 The script prints leave-one-out scores of the good photos (the threshold is 1.15 x their maximum) and writes `public/models/switch-anomaly-320.onnx` and `switch-meta.json`.
-Limits: built from 8 good photos, so expect false alarms until more good photos (30+, varied position and lighting) are added. The 42 photos in `Bad_Switch_Parts` were taken by hand outside the fixture, so they cannot measure accuracy; re-check with bad parts photographed in the fixture. Small defects and a mirrored logo may score low because patches are matched without their position.
+Limits: built from 10 good photos (copies in the folder are skipped), so expect false alarms until more good photos (30+, varied position and lighting) are added. The 42 photos in `Bad_Switch_Parts` were taken by hand outside the fixture, so they cannot measure accuracy; re-check with bad parts photographed in the fixture. Small defects and a mirrored logo may score low because patches are matched without their position.
 
 ## Light (tail lamp parts check)
 Shows the back of a tail lamp to the camera. A YOLO11n detector finds the **washers** (round and oval), **grey caps** and **white pins**.
