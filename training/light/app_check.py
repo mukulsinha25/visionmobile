@@ -52,8 +52,9 @@ if __name__ == '__main__':
         k = 1280 / max(im.shape[:2]); im = cv2.resize(im, None, fx=k, fy=k)
         d = detect(prep(im), CONF); cnt = [sum(1 for x in d if x[1] == c) for c in range(3)]
         good = cnt[0] >= 2 and cnt[1] >= 4 and cnt[2] >= 2
-        right += good == (n[0] == 'G')
-        print(n, cnt, 'GOOD' if good else 'BAD', '' if good == (n[0] == 'G') else '<-- wrong')
+        want = n[0] != 'B'   # G* and N* (production line) are good lamps, B* bad
+        right += good == want
+        print(n, cnt, 'GOOD' if good else 'BAD', '' if good == want else '<-- wrong')
         if n == SHOW:
             for bb, c, s in d: print('   ', c, [round(v) for v in bb], round(s, 2))
     print(f'conf {CONF}: {right}/{len(L)} right')

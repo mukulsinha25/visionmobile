@@ -18,9 +18,10 @@ D = os.path.join(HERE, 'data')
 IMGSZ = 640
 EPOCHS = int(os.environ.get('EPOCHS', 150))
 # Folds keep near-duplicate shots of the same lamp together (G0-G2; B1-B5), so a test photo never has a twin in training.
-FOLDS = [['G0', 'G1', 'G2', 'G9', 'B6', 'B7', 'B0'],
-         ['G4', 'G5', 'G10', 'G11', 'B1', 'B2', 'B3', 'B4', 'B5'],
-         ['G6', 'G7', 'G8', 'G12', 'G13', 'B8', 'B9']]
+# Production-line photos N*: consecutive shots (likely the same lamp) stay in one fold; each fold has right- and left-hand lamps.
+FOLDS = [['G0', 'G1', 'G2', 'G9', 'B6', 'B7', 'B0', 'N1', 'N3', 'N4', 'N13', 'N14', 'N15'],
+         ['G4', 'G5', 'G10', 'G11', 'B1', 'B2', 'B3', 'B4', 'B5', 'N5', 'N6', 'N8', 'N16', 'N17', 'N18'],
+         ['G6', 'G7', 'G8', 'G12', 'G13', 'B8', 'B9', 'N9', 'N10', 'N11', 'N12', 'N19', 'N20', 'N21']]
 assert sorted(sum(FOLDS, [])) == sorted(L)
 
 
