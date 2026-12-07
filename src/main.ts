@@ -67,19 +67,38 @@ function landing() {
     badge.style.background = m.accent ?? '#2563eb';
     card.append(
       badge,
-      el('span', 'tilemeta', `1 model · ${formatBytes(m.sizeBytes)}`),
+      el('span', 'tilemeta', m.variants ? `${m.variants.length} models` : `1 model · ${formatBytes(m.sizeBytes)}`),
       el('span', 'tilename', m.name),
       el('span', 'tiledesc', m.description),
       el('span', `badge ${m.maturity}`, BADGES[m.maturity]),
     );
     card.disabled = !!reason;
-    card.onclick = () => open(entry, undefined, m.sizeBytes, m.name);
+    card.onclick = () => (m.variants ? chooseModel(entry) : open(entry, undefined, m.sizeBytes, m.name));
     grid.append(card);
   }
   root.append(bar, menu);
   if (reason) root.append(el('p', 'error', reason));
   root.append(grid);
   show(root);
+}
+
+/** Cards with more than one model: pick one in a small sheet, then open it. */
+function chooseModel(entry: ModuleEntry) {
+  const m = entry.metadata;
+  const sheet = el('div', 'sheet');
+  const card = el('div', 'sheetcard choose');
+  card.append(el('h2', '', m.name), el('p', 'sub', 'Choose a model to try.'));
+  for (const v of m.variants ?? []) {
+    const b = el('button', 'tile choice');
+    const badge = el('span', 'tilebadge', m.icon); badge.style.background = m.accent ?? '#2563eb';
+    b.append(badge, el('span', 'tilemeta', `${formatBytes(v.sizeBytes)} download`), el('span', 'tilename', v.label), el('span', 'tiledesc', v.hint));
+    b.onclick = () => { sheet.remove(); void open(entry, v.id, v.sizeBytes, `${m.name} · ${v.label}`); };
+    card.append(b);
+  }
+  const cancel = el('button', '', 'Cancel'); cancel.onclick = () => sheet.remove();
+  card.append(cancel);
+  sheet.onclick = (e) => { if (e.target === sheet) sheet.remove(); };
+  sheet.append(card); document.body.append(sheet);
 }
 
 async function open(entry: ModuleEntry, variantId: string | undefined, sizeBytes: number, what: string) {

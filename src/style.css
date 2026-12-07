@@ -140,3 +140,7 @@ button.reject { background:#dc2626; color:#fff; flex:2; }
 .tabs { display:flex; gap:8px; margin:4px 0 12px; }
 .tabs .tab { flex:1; font-weight:600; }
 .tabs .tab.active { background:var(--accent); color:#fff; }
+
+.sheetcard.choose { min-height:auto; margin-top:20vh; border-radius:24px; max-width:420px; }
+.tile.choice { min-height:0; padding:16px; }
+.tile.choice .tilebadge { width:40px; height:40px; font-size:20px; margin-bottom:6px; border-radius:12px; }
