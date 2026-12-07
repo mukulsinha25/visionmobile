@@ -1,6 +1,15 @@
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { execSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+
+// Content hash of every file in public/models. The app adds it to the model URL (?v=...), so a retrained model with the same
+// file name gets a new URL and phones download it, instead of the offline cache serving the old copy forever.
+const MODEL_HASHES: Record<string, string> = {};
+for (const f of readdirSync('public/models')) {
+  MODEL_HASHES[f] = createHash('sha256').update(readFileSync(`public/models/${f}`)).digest('hex').slice(0, 12);
+}
 
 // Shown in the app menu so it is clear which version a phone is running.
 let commit = 'dev';
@@ -9,7 +18,7 @@ const BUILD = `${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC ·
 
 export default defineConfig({
   base: './',
-  define: { __BUILD__: JSON.stringify(BUILD) },
+  define: { __BUILD__: JSON.stringify(BUILD), __MODEL_HASHES__: JSON.stringify(MODEL_HASHES) },
   build: { target: 'es2022' },
   plugins: [
     VitePWA({
@@ -31,6 +40,11 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // A new version takes over as soon as it is downloaded. Without these it waited until every tab of the app was
+        // closed, which on a phone (installed app kept in memory) meant practically never: phones stayed on old versions.
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{js,css,html,svg,png}'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         // Large model + runtime files are cached on first use, not precached.
@@ -39,9 +53,12 @@ export default defineConfig({
             urlPattern: ({ url }) => /\/models\/|\.wasm$/.test(url.pathname),
             handler: 'CacheFirst',
             options: {
-              cacheName: 'visionkit-assets',
+              // New name: drops the old cache, whose model entries had no version in the URL and could never update.
+              cacheName: 'visionkit-assets-v2',
               cacheableResponse: { statuses: [200] },
               rangeRequests: true,
+              // Old versions of a model stay in the cache until pushed out; keep the cache bounded.
+              expiration: { maxEntries: 24, purgeOnQuotaError: true },
             },
           },
         ],

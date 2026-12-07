@@ -1,3 +1,4 @@
+import { modelUrl } from '../../core/models';
 import type { DrawOptions, Frame, LoadProgress, ModuleContext, ModuleEntry, ModuleMetadata, VisionModule } from '../../core/module';
 import { fetchWithProgress } from '../../core/download';
 import { YoloRunner, type Box } from '../../core/yolo';
@@ -115,7 +116,7 @@ class Light implements VisionModule<LightResult> {
   private flaggedAt = 0;
   attach(ctx: ModuleContext) { this.ctx = ctx; }
   async load(onProgress: LoadProgress) {
-    let buf: ArrayBuffer | null = await fetchWithProgress(`${import.meta.env.BASE_URL}models/${MODEL_FILE}`, onProgress, MODEL_BYTES);
+    let buf: ArrayBuffer | null = await fetchWithProgress(modelUrl(MODEL_FILE), onProgress, MODEL_BYTES);
     await this.runner.init(buf);
     buf = null;
     this.backend = this.runner.backend;

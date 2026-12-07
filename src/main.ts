@@ -1,5 +1,6 @@
 import './style.css';
 import { registerSW } from 'virtual:pwa-register';
+import { dropOldModelCopies } from './core/models';
 import { registry } from './core/registry';
 import { Camera, CameraError } from './core/camera';
 import { PerfMonitor } from './core/perf';
@@ -365,3 +366,4 @@ registerSW({
 });
 
 landing();
+void dropOldModelCopies().catch(() => {});

@@ -1,3 +1,4 @@
+import { modelUrl } from '../../core/models';
 import type { DrawOptions, Frame, LoadProgress, ModelVariant, ModuleEntry, ModuleMetadata, VisionModule } from '../../core/module';
 import { fetchWithProgress } from '../../core/download';
 import { createSession, ort, type Backend } from '../../core/ort';
@@ -63,7 +64,7 @@ class ObjectDetection implements VisionModule<DetectionResult> {
   }
 
   async load(onProgress: LoadProgress) {
-    const url = `${import.meta.env.BASE_URL}models/${this.variant.file}`;
+    const url = modelUrl(this.variant.file);
     const buf = await fetchWithProgress(url, onProgress, this.variant.sizeBytes);
     const { session, backend } = await createSession(buf);
     this.session = session;

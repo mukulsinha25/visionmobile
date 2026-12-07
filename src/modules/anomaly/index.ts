@@ -1,3 +1,4 @@
+import { modelUrl } from '../../core/models';
 import type { DrawOptions, Frame, LoadProgress, ModuleContext, ModuleEntry, ModuleMetadata, VisionModule } from '../../core/module';
 import { fetchWithProgress } from '../../core/download';
 import { createSession, ort, type Backend } from '../../core/ort';
@@ -76,11 +77,10 @@ class AnomalyModule implements VisionModule<AnomalyResult> {
   }
   attach(ctx: ModuleContext) { this.ctx = ctx; }
   async load(onProgress: LoadProgress) {
-    const base = `${import.meta.env.BASE_URL}models/`;
-    const res = await fetch(`${base}${this.cfg.metaFile}`);
+    const res = await fetch(modelUrl(this.cfg.metaFile));
     if (!res.ok) throw new Error(`Model settings are missing (${this.cfg.metaFile}).`);
     this.meta = await res.json();
-    let buf: ArrayBuffer | null = await fetchWithProgress(`${base}${this.cfg.modelFile}`, onProgress, this.cfg.modelBytes);
+    let buf: ArrayBuffer | null = await fetchWithProgress(modelUrl(this.cfg.modelFile), onProgress, this.cfg.modelBytes);
     const { session, backend } = await createSession(buf);
     buf = null;
     this.session = session; this.backend = backend;

@@ -1,3 +1,4 @@
+import { modelUrl } from '../../core/models';
 import type { DrawOptions, Frame, LoadProgress, ModelVariant, ModuleContext, ModuleEntry, ModuleMetadata, VisionModule } from '../../core/module';
 import { fetchWithProgress } from '../../core/download';
 import { YoloRunner, type Box } from '../../core/yolo';
@@ -63,7 +64,7 @@ class Ppe implements VisionModule<PpeResult> {
   attach(ctx: ModuleContext) { this.ctx = ctx; }
 
   async load(onProgress: LoadProgress) {
-    let buf: ArrayBuffer | null = await fetchWithProgress(`${import.meta.env.BASE_URL}models/${this.variant.file}`, onProgress, this.variant.sizeBytes);
+    let buf: ArrayBuffer | null = await fetchWithProgress(modelUrl(this.variant.file), onProgress, this.variant.sizeBytes);
     await this.runner.init(buf);
     buf = null;
     this.backend = this.runner.backend;
