@@ -8,7 +8,7 @@ import data from './layout.json';
 export interface Pt { cls: number; x: number; y: number; }
 /** 2x3 affine matrix [a, b, tx, c, d, ty]: x' = a x + b y + tx, y' = c x + d y + ty. */
 type M = [number, number, number, number, number, number];
-export interface Spot extends Pt { found: boolean; }
+export interface Spot extends Pt { found: boolean; /** Set by the caller when a part of another kind sits in this empty place. */ wrong?: string; }
 export interface Fit { spots: Spot[]; /** Size of one layout unit in frame pixels (about the lamp's radius). */ scale: number; matched: number; }
 const LOOSE = 0.35;
 const INLIER: number = data.inlier;

@@ -6,20 +6,22 @@ import { makeThumb } from '../../core/imaging';
 import { addFlag } from '../../core/switchFlags';
 import { fitLayout, type Spot } from './layout';
 /**
- * Tail lamp check: a YOLO11n detector finds the washers, grey caps and white pins on the back of the lamp.
- * The lamp is GOOD when all of them are found (2 washers, 4 grey caps, 2 white pins), otherwise BAD and photographed.
+ * Tail lamp check: a YOLO11n detector finds the oval washer, round washer, grey caps and white pins on the back of the lamp.
+ * The lamp is GOOD when each is found at its own place (1 oval washer, 1 round washer, 4 grey caps, 2 white pins),
+ * otherwise BAD and photographed. A round washer in the oval washer's place (or the other way round) is BAD.
  * Model: training/light/train_light.py.
  */
 const INPUT = 640;
 /** Same parts and rules, two model sizes (training/light/train_light.py, SIZE=n or m). The 'Light' card uses n. */
 interface Variant extends ModelVariant { file: string; short: string; }
 const VARIANTS: Variant[] = [
-  { id: 'n', label: 'YOLO N (fast)', short: 'YOLO11n parts', hint: 'The current Light model', sizeBytes: 10_665_441, file: `light-parts-${INPUT}.onnx` },
-  { id: 'm', label: 'YOLO M (larger)', short: 'YOLO11m parts', hint: 'Larger model, slower; may find small parts better', sizeBytes: 40_233_255, file: `light-parts-${INPUT}-m-fp16.onnx` },
+  { id: 'n', label: 'YOLO N (fast)', short: 'YOLO11n parts', hint: 'The current Light model', sizeBytes: 10_666_440, file: `light-parts-${INPUT}.onnx` },
+  { id: 'm', label: 'YOLO M (larger)', short: 'YOLO11m parts', hint: 'Larger model, slower; may find small parts better', sizeBytes: 40_234_824, file: `light-parts-${INPUT}-m-fp16.onnx` },
 ];
 const MODEL_BYTES = VARIANTS[0].sizeBytes;
 const PARTS = [
-  { id: 'washer', one: 'washer', many: 'washers', need: 2, color: '#fb923c' },
+  { id: 'gasket_oval', one: 'oval washer', many: 'oval washers', need: 1, color: '#fb923c' },
+  { id: 'gasket_round', one: 'round washer', many: 'round washers', need: 1, color: '#4ade80' },
   { id: 'grey_cap', one: 'grey cap', many: 'grey caps', need: 4, color: '#22d3ee' },
   { id: 'white_pin', one: 'white pin', many: 'white pins', need: 2, color: '#e879f9' },
 ] as const;
@@ -36,7 +38,7 @@ const metadata: ModuleMetadata = {
   id: 'light',
   name: 'Light',
   icon: '💡',
-  description: 'Checks the back of a tail lamp for its 2 washers, 4 grey caps and 2 white pins. A lamp with a part missing is flagged and photographed.',
+  description: 'Checks the back of a tail lamp for its oval washer, round washer, 4 grey caps and 2 white pins, each at its place. A lamp with a part missing or swapped is flagged and photographed.',
   maturity: 'beta',
   sizeBytes: MODEL_BYTES,
   accent: '#d97706',
@@ -60,8 +62,23 @@ export function assess(boxes: Box[]): { counts: number[]; missing: string; holes
   const short = PARTS.map(() => 0);
   for (const h of holes) short[h.cls]++;
   const placed = PARTS.map((p, k) => p.need - short[k]); // parts found at their places; extra detections elsewhere do not count
-  return { counts: placed, missing: missingText(placed), holes, scale: fit.scale };
+  // A washer of the other kind sitting in an empty washer place: say so instead of only "missing".
+  const swaps: string[] = [];
+  for (const h of holes) {
+    if (h.cls !== OVAL && h.cls !== ROUND) continue;
+    const other = h.cls === OVAL ? ROUND : OVAL;
+    const near = boxes.some((b) => b.cls === other && Math.hypot(b.x + b.w / 2 - h.x, b.y + b.h / 2 - h.y) < SWAP_RADIUS * fit.scale);
+    if (near) { h.wrong = PARTS[other].one; swaps.push(`${PARTS[h.cls].one} (${PARTS[other].one} in its place)`); }
+  }
+  // Text follows "missing ...": swapped places first, then the rest by count.
+  const rest = [...placed];
+  for (const h of holes) if (h.wrong) rest[h.cls]++;
+  const missing = [...swaps, missingText(rest)].filter(Boolean).join(', ');
+  return { counts: placed, missing, holes, scale: fit.scale };
 }
+const OVAL = 0, ROUND = 1;
+/** How close (layout units, lamp radius = 1) a washer must be to an empty washer place to count as put there. */
+const SWAP_RADIUS = 0.45;
 /** Red ring and label at each missing part. */
 function drawHoles(g: CanvasRenderingContext2D, holes: Spot[], scale: number, flipX: (x: number) => number, W: number) {
   const r = Math.max(14, scale * 0.13), fs = Math.max(13, Math.round(W / 45));
@@ -70,7 +87,7 @@ function drawHoles(g: CanvasRenderingContext2D, holes: Spot[], scale: number, fl
   for (const h of holes) {
     const x = flipX(h.x);
     g.beginPath(); g.arc(x, h.y, r, 0, Math.PI * 2); g.stroke();
-    const t = `missing ${PARTS[h.cls].one}`, tw = g.measureText(t).width + 12;
+    const t = h.wrong ? `${h.wrong} here: needs ${PARTS[h.cls].one}` : `missing ${PARTS[h.cls].one}`, tw = g.measureText(t).width + 12;
     const tx = Math.min(Math.max(4, x - tw / 2), W - tw - 4), ty = h.y + r + fs * 0.9;
     g.fillStyle = '#ef4444'; g.fillRect(tx, ty - fs * 0.7, tw, fs * 1.4);
     g.fillStyle = '#fff'; g.fillText(t, tx + 6, ty);

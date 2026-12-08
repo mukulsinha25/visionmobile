@@ -32,20 +32,21 @@ The script prints leave-one-out scores of the good photos (the threshold is 1.15
 Limits: built from 10 good photos (copies in the folder are skipped), so expect false alarms until more good photos (30+, varied position and lighting) are added. The 42 photos in `Bad_Switch_Parts` were taken by hand outside the fixture, so they cannot measure accuracy; re-check with bad parts photographed in the fixture. Small defects and a mirrored logo may score low because patches are matched without their position.
 
 ## Light (tail lamp parts check)
-Shows the back of a tail lamp to the camera. A YOLO11n detector finds the **washers** (round and oval), **grey caps** and **white pins**.
-The lamp is GOOD when it finds 2 washers, 4 grey caps and 2 white pins. Otherwise it is BAD, the screen says what is missing, and one
+Shows the back of a tail lamp to the camera. A YOLO11n detector finds the **oval washer**, **round washer**, **grey caps** and **white pins**.
+The lamp is GOOD when each part is at its own place: 1 oval washer, 1 round washer, 4 grey caps, 2 white pins. Otherwise it is BAD, the screen says what is missing, and one
 high-resolution photo (parts marked, plus a plain copy) is saved under ☰ → **Flagged parts** → **Light Rejection** with the reason. The photo is checked again
 before saving. Each bad lamp is photographed once; take it out of view to re-arm.
 A missing part is marked with a red ring and "missing grey cap" (etc.) at the place where it should be, on screen and on the photo.
-The place comes from a layout of the 8 parts (one lamp of each hand, `src/modules/light/layout.json`, built by `training/light/layout.py`)
-fitted to the parts that were found. On the 23 photos every ring landed on the empty hole and no good lamp got a ring.
-With fewer than 4 parts found there is no fit; the app then only says what is missing.
+A washer in the other washer's place (round washer in the oval washer's place, or the other way round) is BAD and is shown as such.
+The place comes from a layout of the 8 parts (one lamp of each hand, `src/modules/light/layout.json`, built by `training/light/train_light2.py layout`)
+fitted to the parts that were found. With fewer than 4 parts found there is no fit; the app then only says what is missing.
 Switch parts and Light reject automatically, so the manual **Reject part** button is hidden there. Settings: detector confidence (default 0.30) and auto-photo.
-Accuracy: 3-fold cross-validation on 23 photos (13 good, 10 bad: 7 with a grey cap missing, 3 with washers missing), each judged by a model that had not seen it:
-23/23 lamps right at confidence 0.25 and 0.35 (21/23 at 0.15, 22/23 at 0.5). That is a small test from one batch of lamps under office lighting; check it on the line.
-Defects other than a missing washer, grey cap or white pin (cracks, wrong bulb, wire colour) are not checked.
-Retrain: labels are in `training/light/labels.py` (from `candidates.py`, checked with `check_labels.py`);
-`cd training/light && ../switch/.venv/bin/python train_light.py cv` (cross-validation) and `... train_light.py final` (writes `public/models/light-parts-640.onnx`); `app_check.py` replays the app's counting on the photos.
+Accuracy: 3-fold cross-validation on 87 photos (38 good; 49 bad: missing grey caps, missing washers, and 4 with the round washer in the oval washer's place), each judged by a model that had not seen it,
+plus 4 bad photos left out of training (a grey ring-shaped part on the round washer mount): 42/42 good lamps passed and 49/49 bad lamps caught at confidence 0.2, 0.3 and 0.4.
+The good photos come from few lamps (one lamp shot 10 times in the last batch), so check it on the line. There are no photos of an oval washer in the round washer's place; that case was only tested on moved label boxes.
+Defects other than a missing or swapped washer, grey cap or white pin (cracks, wrong bulb, wire colour) are not checked.
+Retrain: labels are in `training/light/labels2.py` (first photos from `labels.py`, washers typed by `washer_types.py`; new photos drafted by `draft2.py`, checked with `check_labels2.py`);
+`cd training/light && ../switch/.venv/bin/python train_light2.py cv` (cross-validation) and `... train_light2.py final` (writes `public/models/light-parts-640.onnx`; `SIZE=m` for the larger model); `export_check2.py` replays the app on the photos.
 The photos (`Lighting/`) are not in git.
 
 ## Reject a part (photo + voice)
