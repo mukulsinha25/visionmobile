@@ -15,3 +15,8 @@ training/light/*.pt
 training/light/*.log
 __pycache__/
 training/switch/*.log
+
+# Roboflow exports of company photos: never commit
+/*.yolov11/
+/*.yolov8/
+/*.coco/

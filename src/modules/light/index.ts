@@ -1,5 +1,5 @@
 import { modelUrl } from '../../core/models';
-import type { DrawOptions, Frame, LoadProgress, ModuleContext, ModuleEntry, ModuleMetadata, VisionModule } from '../../core/module';
+import type { DrawOptions, Frame, LoadProgress, ModelVariant, ModuleContext, ModuleEntry, ModuleMetadata, VisionModule } from '../../core/module';
 import { fetchWithProgress } from '../../core/download';
 import { YoloRunner, type Box } from '../../core/yolo';
 import { makeThumb } from '../../core/imaging';
@@ -11,8 +11,13 @@ import { fitLayout, type Spot } from './layout';
  * Model: training/light/train_light.py.
  */
 const INPUT = 640;
-const MODEL_FILE = `light-parts-${INPUT}.onnx`;
-const MODEL_BYTES = 10_600_000;
+/** Same parts and rules, two model sizes (training/light/train_light.py, SIZE=n or m). The 'Light' card uses n. */
+interface Variant extends ModelVariant { file: string; short: string; }
+const VARIANTS: Variant[] = [
+  { id: 'n', label: 'YOLO N (fast)', short: 'YOLO11n parts', hint: 'The current Light model', sizeBytes: 10_665_441, file: `light-parts-${INPUT}.onnx` },
+  { id: 'm', label: 'YOLO M (larger)', short: 'YOLO11m parts', hint: 'Larger model, slower; may find small parts better', sizeBytes: 40_233_255, file: `light-parts-${INPUT}-m-fp16.onnx` },
+];
+const MODEL_BYTES = VARIANTS[0].sizeBytes;
 const PARTS = [
   { id: 'washer', one: 'washer', many: 'washers', need: 2, color: '#fb923c' },
   { id: 'grey_cap', one: 'grey cap', many: 'grey caps', need: 4, color: '#22d3ee' },
@@ -101,9 +106,13 @@ export function missingText(counts: number[]): string {
   }).filter(Boolean).join(', ');
 }
 class Light implements VisionModule<LightResult> {
-  metadata = metadata;
+  metadata: ModuleMetadata;
   backend: string | undefined;
-  variantLabel = 'YOLO11n parts';
+  variantLabel: string;
+  constructor(private variant: Variant, cardName = metadata.name) {
+    this.variantLabel = variant.short;
+    this.metadata = { ...metadata, name: cardName, sizeBytes: variant.sizeBytes };
+  }
   private conf = Number(localStorage.getItem(CONF_KEY)) || 0.3;
   private runner = new YoloRunner(INPUT, 'letterbox', 0.1, 0.5);
   private ctx: ModuleContext | null = null;
@@ -116,7 +125,7 @@ class Light implements VisionModule<LightResult> {
   private flaggedAt = 0;
   attach(ctx: ModuleContext) { this.ctx = ctx; }
   async load(onProgress: LoadProgress) {
-    let buf: ArrayBuffer | null = await fetchWithProgress(modelUrl(MODEL_FILE), onProgress, MODEL_BYTES);
+    let buf: ArrayBuffer | null = await fetchWithProgress(modelUrl(this.variant.file), onProgress, this.variant.sizeBytes);
     await this.runner.init(buf);
     buf = null;
     this.backend = this.runner.backend;
@@ -235,4 +244,18 @@ class Light implements VisionModule<LightResult> {
   }
   dispose() { this.runner.dispose(); }
 }
-export const lightEntry: ModuleEntry = { metadata, create: async () => new Light() };
+export const lightEntry: ModuleEntry = { metadata, create: async () => new Light(VARIANTS[0]) };
+
+/** 'Light N & M' card: the same check with a choice of model size. Flags still go to the Light tab (module: 'Light'). */
+const nmMetadata: ModuleMetadata = {
+  ...metadata, id: 'light-nm', name: 'Light N & M', accent: '#b45309',
+  description: 'The Light check with a choice of model: YOLO N (current) or YOLO M (larger). Compare them on the same lamps.',
+  variants: VARIANTS.map(({ file: _f, short: _s, ...v }) => v),
+};
+export const lightNMEntry: ModuleEntry = {
+  metadata: nmMetadata,
+  create: async (variantId) => {
+    const v = VARIANTS.find((x) => x.id === variantId) ?? VARIANTS[0];
+    return new Light(v, `Light ${v.id.toUpperCase()}`);
+  },
+};

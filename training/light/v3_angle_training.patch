@@ -1,0 +1,52 @@
+diff --git a/training/light/train_light.py b/training/light/train_light.py
+index 9927de4..00a1ba3 100644
+--- a/training/light/train_light.py
++++ b/training/light/train_light.py
+@@ -25,16 +25,35 @@ FOLDS = [['G0', 'G1', 'G2', 'G9', 'B6', 'B7', 'B0', 'N1', 'N3', 'N4', 'N13', 'N1
+ assert sorted(sum(FOLDS, [])) == sorted(L)
+ 
+ 
++# Bad lamps are rare (10 photos, 3 with a missing washer), so the training split also gets each bad photo rotated by these angles.
++# Exact quarter turns keep the boxes exact. Without this, rotated empty washer holes were read as washers.
++BAD_ROTATIONS = (90, 180, 270)
++def rotate_boxes(bx, w, h, deg):
++    """Boxes after rotating the image clockwise by deg (90/180/270)."""
++    out = []
++    for c, x1, y1, x2, y2 in bx:
++        W, H = w, h
++        for _ in range(deg // 90):
++            x1, y1, x2, y2 = H - y2, x1, H - y1, x2
++            W, H = H, W
++        out.append((c, x1, y1, x2, y2))
++    return out
+ def write_dataset(root, train, val):
+     for split, names in (('train', train), ('val', val)):
+         os.makedirs(f'{root}/images/{split}', exist_ok=True); os.makedirs(f'{root}/labels/{split}', exist_ok=True)
+         for n in names:
+             c, bx = boxes(n)
+             im = load(c['path']); h, w = im.shape[:2]
+-            cv2.imwrite(f'{root}/images/{split}/{n}.jpg', im, [cv2.IMWRITE_JPEG_QUALITY, 92])
+-            with open(f'{root}/labels/{split}/{n}.txt', 'w') as f:
+-                for k, x1, y1, x2, y2 in bx:
+-                    f.write(f'{k} {(x1 + x2) / 2 / w:.6f} {(y1 + y2) / 2 / h:.6f} {(x2 - x1) / w:.6f} {(y2 - y1) / h:.6f}\n')
++            copies = [(n, im, bx)]
++            if split == 'train' and n[0] == 'B':
++                for deg in BAD_ROTATIONS:
++                    copies.append((f'{n}_r{deg}', np.ascontiguousarray(np.rot90(im, -(deg // 90))), rotate_boxes(bx, w, h, deg)))
++            for name, img, bb in copies:
++                ih, iw = img.shape[:2]
++                cv2.imwrite(f'{root}/images/{split}/{name}.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, 92])
++                with open(f'{root}/labels/{split}/{name}.txt', 'w') as f:
++                    for k, x1, y1, x2, y2 in bb:
++                        f.write(f'{k} {(x1 + x2) / 2 / iw:.6f} {(y1 + y2) / 2 / ih:.6f} {(x2 - x1) / iw:.6f} {(y2 - y1) / ih:.6f}\n')
+     yml = f'{root}/data.yaml'
+     open(yml, 'w').write(f'path: {root}\ntrain: images/train\nval: images/val\nnames: {json.dumps(CLASSES)}\n')
+     return yml
+@@ -44,6 +63,7 @@ def train(yml, name):
+     m = YOLO('yolo11n.pt')
+     m.train(data=yml, imgsz=IMGSZ, epochs=EPOCHS, batch=8, device='mps', project=f'{D}/runs', name=name, exist_ok=True,
+             degrees=180, flipud=0.5, fliplr=0.5, scale=0.5, translate=0.15, mosaic=1.0, hsv_v=0.4, hsv_s=0.4,
++            perspective=0.0005, shear=5,   # camera held at an angle, not straight above
+             close_mosaic=20, patience=0, plots=False, verbose=False, seed=0, workers=0)
+     return f'{D}/runs/{name}/weights/last.pt'
+ 

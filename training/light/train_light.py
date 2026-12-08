@@ -17,6 +17,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 D = os.path.join(HERE, 'data')
 IMGSZ = 640
 EPOCHS = int(os.environ.get('EPOCHS', 150))
+# Model size: n (default, the live 'Light' model) or m (larger, for the 'Light N & M' card). SIZE=m ../switch/.venv/bin/python train_light.py final
+SIZE = os.environ.get('SIZE', 'n')
+TAG = '' if SIZE == 'n' else f'_{SIZE}'
 # Folds keep near-duplicate shots of the same lamp together (G0-G2; B1-B5), so a test photo never has a twin in training.
 # Production-line photos N*: consecutive shots (likely the same lamp) stay in one fold; each fold has right- and left-hand lamps.
 FOLDS = [['G0', 'G1', 'G2', 'G9', 'B6', 'B7', 'B0', 'N1', 'N3', 'N4', 'N13', 'N14', 'N15'],
@@ -41,7 +44,7 @@ def write_dataset(root, train, val):
 
 
 def train(yml, name):
-    m = YOLO('yolo11n.pt')
+    m = YOLO(f'yolo11{SIZE}.pt')
     m.train(data=yml, imgsz=IMGSZ, epochs=EPOCHS, batch=8, device='mps', project=f'{D}/runs', name=name, exist_ok=True,
             degrees=180, flipud=0.5, fliplr=0.5, scale=0.5, translate=0.15, mosaic=1.0, hsv_v=0.4, hsv_s=0.4,
             close_mosaic=20, patience=0, plots=False, verbose=False, seed=0, workers=0)
@@ -66,13 +69,13 @@ def cv():
     results = {}
     for i, test in enumerate(FOLDS):
         trainset = [n for n in L if n not in test]
-        root = f'{D}/fold{i}'; shutil.rmtree(root, ignore_errors=True)
+        root = f'{D}/fold{i}{TAG}'; shutil.rmtree(root, ignore_errors=True)
         yml = write_dataset(root, trainset, test)
-        w = train(yml, f'fold{i}')
+        w = train(yml, f'fold{i}{TAG}')
         m = YOLO(w)
         for n in test:
             results[n] = {str(conf): counts(m, f'{root}/images/val/{n}.jpg', conf) for conf in (0.15, 0.25, 0.35, 0.5)}
-    json.dump(results, open(f'{D}/cv_results.json', 'w'), indent=1)
+    json.dump(results, open(f'{D}/cv_results{TAG}.json', 'w'), indent=1)
     report(results)
 
 
@@ -88,14 +91,22 @@ def report(results):
 
 
 def final():
-    root = f'{D}/all'; shutil.rmtree(root, ignore_errors=True)
+    root = f'{D}/all{TAG}'; shutil.rmtree(root, ignore_errors=True)
     names = list(L)
     yml = write_dataset(root, names, names)
-    w = train(yml, 'all')
+    w = train(yml, f'all{TAG}')
     p = YOLO(w).export(format='onnx', imgsz=IMGSZ, opset=17, simplify=True, dynamic=False)
-    dst = os.path.join(HERE, f'../../public/models/light-parts-{IMGSZ}.onnx')
-    shutil.copy(p, dst); print('wrote', dst, os.path.getsize(dst))
+    if SIZE == 'n':
+        dst = os.path.join(HERE, f'../../public/models/light-parts-{IMGSZ}.onnx'); shutil.copy(p, dst)
+    else:   # fp16 weights, float32 input/output: half the download
+        import onnx
+        from onnxconverter_common import float16
+        dst = os.path.join(HERE, f'../../public/models/light-parts-{IMGSZ}-{SIZE}-fp16.onnx')
+        mdl = float16.convert_float_to_float16(onnx.load(p), keep_io_types=True, op_block_list=['Resize'])
+        del mdl.graph.value_info[:]   # stale fp16 type hints break Resize casts; ORT re-infers shapes
+        onnx.save(mdl, dst)
+    print('wrote', dst, os.path.getsize(dst))
 
 
 if __name__ == '__main__':
-    {'cv': cv, 'final': final, 'report': lambda: report(json.load(open(f'{D}/cv_results.json')))}[sys.argv[1]]()
+    {'cv': cv, 'final': final, 'report': lambda: report(json.load(open(f'{D}/cv_results{TAG}.json')))}[sys.argv[1]]()
