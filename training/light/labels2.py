@@ -13,13 +13,15 @@ EXPECTED2 = {'gasket_oval': 1, 'gasket_round': 1, 'grey_cap': 4, 'white_pin': 2}
 D = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
 _types = json.load(open(f'{D}/washer_types.json'))
 _draft = json.load(open(f'{D}/draft2.json'))
-# Bad photos with a grey ring-shaped part on the round washer's mount (not the usual flat beige washer). Left out of
-# training until the user says what it is; they are still judged in the cv report (every one of them misses other parts).
-UNSURE = {'X13', 'X15', 'X38', 'X45'}
+# Kept for the cv report: photos judged but not trained on. Empty now: X13, X15, X38, X45 have a round washer that looks
+# grey and ring-shaped (user: "it is the light effect"), labelled as round washer below.
+UNSURE = set()
+# Round washer that the live model took for a grey cap (it is the top-most "cap" box): relabelled as round washer.
+X_ROUND_FROM_CAP = {'X13', 'X38', 'X45'}
 # X*: which model washer box (by its type) is a real washer, by eye; every other model washer box is wrong and dropped.
 # 'round' = round washer at its own spot, 'swap' = round washer in the oval spot, 'oval' = oval washer at its spot.
 X_WASHERS = {'X14': ['round'], 'X20': ['swap'], 'X26': ['swap'], 'X37': ['swap'], 'X40': ['swap'], 'X33': ['oval'],
-             'X41': ['round'], 'X42': ['round']}
+             'X41': ['round'], 'X42': ['round'], 'X15': ['round']}
 # X*: model grey-cap boxes on the empty round-washer mount (the hole looks like a cap), dropped. Index into the model's
 # cap boxes sorted by y (top first): the mount is always the top-most.
 X_FALSE_CAP_TOP = {'X12', 'X18', 'X26', 'X35', 'X36', 'X40', 'X43'}
@@ -47,6 +49,7 @@ def boxes2(name):
     det = _draft[name]['det']; out = []
     caps = sorted([d for d in det if d[0] == 1], key=lambda d: d[2])
     if name in X_FALSE_CAP_TOP: caps = caps[1:]
+    if name in X_ROUND_FROM_CAP: out.append((1, *caps[0][1:5])); caps = caps[1:]
     out += [(2, *d[1:5]) for d in caps]
     out += [(3, *d[1:5]) for d in det if d[0] == 2]
     ws = [d for d in det if d[0] == 0]
