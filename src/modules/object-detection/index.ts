@@ -53,6 +53,7 @@ class ObjectDetection implements VisionModule<DetectionResult> {
   metadata: ModuleMetadata = metadata;
   backend: Backend | undefined;
   variantLabel: string;
+  modelFile: string;
   private session!: ort.InferenceSession;
   private canvas = document.createElement('canvas');
   private cctx = this.canvas.getContext('2d', { willReadFrequently: true })!;
@@ -61,6 +62,7 @@ class ObjectDetection implements VisionModule<DetectionResult> {
   constructor(private variant: Variant) {
     this.canvas.width = this.canvas.height = INPUT;
     this.variantLabel = variant.label.split('·').pop()!.trim();
+    this.modelFile = variant.file;
   }
 
   async load(onProgress: LoadProgress) {

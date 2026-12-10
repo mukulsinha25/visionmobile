@@ -1,6 +1,6 @@
 import './style.css';
 import { registerSW } from 'virtual:pwa-register';
-import { dropOldModelCopies } from './core/models';
+import { dropOldModelCopies, modelDate } from './core/models';
 import { registry } from './core/registry';
 import { Camera, CameraError } from './core/camera';
 import { PerfMonitor } from './core/perf';
@@ -367,7 +367,7 @@ async function cameraScreen(mod: VisionModule) {
       perf.record(t1 - t0, t1);
       octx.clearRect(0, 0, overlay.width, overlay.height);
       mod.draw(octx, last, { mirror: cam.mirrored });
-      hud.textContent = `${perf.fps.toFixed(1)} FPS\n${perf.inferMs.toFixed(0)} ms · ${mod.backend ?? ''}${mod.variantLabel ? ' · ' + mod.variantLabel : ''}`;
+      hud.textContent = `${perf.fps.toFixed(1)} FPS\n${perf.inferMs.toFixed(0)} ms · ${mod.backend ?? ''}${mod.variantLabel ? ' · ' + mod.variantLabel : ''}${mod.modelFile && modelDate(mod.modelFile) ? '\nModel ' + modelDate(mod.modelFile) : ''}`;
       await new Promise((r) => setTimeout(r, Math.max(0, MIN_FRAME_MS - (performance.now() - t0))));
     }
   };

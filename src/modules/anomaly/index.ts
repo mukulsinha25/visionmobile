@@ -69,6 +69,7 @@ class AnomalyModule implements VisionModule<AnomalyResult> {
   private sensitivity: number;
   private autoPhoto: boolean;
   private ctx: ModuleContext | null = null;
+  get modelFile() { return this.cfg.modelFile; }
   constructor(private cfg: AnomalyConfig) {
     this.metadata = { id: cfg.id, name: cfg.name, icon: cfg.icon, description: cfg.description, maturity: 'beta', sizeBytes: cfg.modelBytes, accent: cfg.accent, autoReject: true };
     this.sensKey = `visionkit.${cfg.id}.sensitivity`; this.autoKey = `visionkit.${cfg.id}.autoPhoto`;

@@ -138,8 +138,10 @@ class Light implements VisionModule<LightResult> {
   metadata: ModuleMetadata;
   backend: string | undefined;
   variantLabel: string;
+  modelFile: string;
   constructor(private variant: Variant, cardName = metadata.name) {
     this.variantLabel = variant.short;
+    this.modelFile = variant.file;
     this.metadata = { ...metadata, name: cardName, sizeBytes: variant.sizeBytes };
   }
   private conf = Number(localStorage.getItem(CONF_KEY)) || 0.3;

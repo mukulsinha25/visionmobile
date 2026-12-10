@@ -7,6 +7,13 @@ export function modelUrl(file: string): string {
   return `${import.meta.env.BASE_URL}models/${file}${v ? `?v=${v}` : ''}`;
 }
 
+/** When a model file was pushed, as dd-mm-hh:mm in the phone's time zone, or '' if unknown. */
+export function modelDate(file: string): string {
+  const iso = __MODEL_DATES__[file];
+  if (!iso) return '';
+  const d = new Date(iso), p = (n: number) => String(n).padStart(2, '0');
+  return `${p(d.getDate())}-${p(d.getMonth() + 1)}-${p(d.getHours())}:${p(d.getMinutes())}`;
+}
 /** Deletes cached copies of models whose version is no longer current (each retrained model would otherwise stay on the phone). */
 export async function dropOldModelCopies(): Promise<void> {
   if (!('caches' in self)) return;

@@ -54,6 +54,8 @@ export interface VisionModule<R = unknown> {
   backend?: string;
   /** Label of the model variant in use, for display. */
   variantLabel?: string;
+  /** Model file in public/models, to show when it was pushed. */
+  modelFile?: string;
   /** Optional module-specific settings UI, opened from a gear button on the camera screen. */
   settingsPanel?(): HTMLElement;
   /** Called once after load, with the camera screen's helpers. */

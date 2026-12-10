@@ -11,6 +11,12 @@ for (const f of readdirSync('public/models')) {
   MODEL_HASHES[f] = createHash('sha256').update(readFileSync(`public/models/${f}`)).digest('hex').slice(0, 12);
 }
 
+// When each model file was last committed (ISO time), shown on the camera screen as "Model dd-mm-hh:mm".
+// Needs the full git history (deploy.yml checks out with fetch-depth: 0); uncommitted files get no date.
+const MODEL_DATES: Record<string, string> = {};
+for (const f of Object.keys(MODEL_HASHES)) {
+  try { const d = execSync(`git log -1 --format=%cI -- "public/models/${f}"`).toString().trim(); if (d) MODEL_DATES[f] = d; } catch { /* no git */ }
+}
 // Shown in the app menu so it is clear which version a phone is running.
 let commit = 'dev';
 try { commit = execSync('git rev-parse --short HEAD').toString().trim(); } catch { /* not a git checkout */ }
@@ -18,7 +24,7 @@ const BUILD = `${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC ·
 
 export default defineConfig({
   base: './',
-  define: { __BUILD__: JSON.stringify(BUILD), __MODEL_HASHES__: JSON.stringify(MODEL_HASHES) },
+  define: { __BUILD__: JSON.stringify(BUILD), __MODEL_HASHES__: JSON.stringify(MODEL_HASHES), __MODEL_DATES__: JSON.stringify(MODEL_DATES) },
   build: { target: 'es2022' },
   plugins: [
     VitePWA({

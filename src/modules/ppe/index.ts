@@ -52,8 +52,9 @@ class Ppe implements VisionModule<PpeResult> {
   metadata = metadata;
   backend: string | undefined;
   variantLabel: string;
+  modelFile: string;
   private required = loadRequired();
-  constructor(private variant: Variant) { this.variantLabel = variant.label2; }
+  constructor(private variant: Variant) { this.variantLabel = variant.label2; this.modelFile = variant.file; }
   private runner = new YoloRunner(INPUT, 'letterbox', 0.3, 0.5, SH17_IDS);
   private ctx: ModuleContext | null = null;
   private tracker = new ViolationTracker();
