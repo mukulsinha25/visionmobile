@@ -168,6 +168,7 @@ async function cameraScreen(mod: VisionModule) {
   ro.observe(wrap);
 
   const cam = new Camera(video);
+  if (mod.metadata.previewSize) cam.size = mod.metadata.previewSize;
   const perf = new PerfMonitor();
   let torchOn = false;
   let running = true, paused = false, last: unknown = null;

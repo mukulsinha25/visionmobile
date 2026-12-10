@@ -15,6 +15,8 @@ export interface ModuleMetadata {
   autoReject?: boolean;
   /** Optional model choices shown on the card; the first is the default. */
   variants?: ModelVariant[];
+  /** Camera preview size to ask for (default 1280x720). Larger costs speed; the Light check needs it for small lamps. */
+  previewSize?: { width: number; height: number };
 }
 
 export interface ModelVariant {

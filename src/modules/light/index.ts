@@ -5,6 +5,7 @@ import { YoloRunner, type Box } from '../../core/yolo';
 import { makeThumb } from '../../core/imaging';
 import { addFlag } from '../../core/switchFlags';
 import { fitLayout, type Spot } from './layout';
+import { lampArea, nearlyWhole, remember, remembered, tiles, type Rect } from './roi';
 /**
  * Tail lamp check: a YOLO11n detector finds the oval washer, round washer, grey caps and white pins on the back of the lamp.
  * The lamp is GOOD when each is found at its own place (1 oval washer, 1 round washer, 4 grey caps, 2 white pins),
@@ -29,6 +30,14 @@ const CONF_KEY = 'visionkit.light.conf';
 const AUTO_KEY = 'visionkit.light.autoPhoto';
 /** Detections needed before the frame counts as "a lamp is in view". */
 const MIN_PARTS_IN_VIEW = 4;
+/** Score for pass 1 (finding where the lamp is on the whole frame): lower than the counting score, small parts score low. */
+const LOCATE_CONF = 0.15;
+/** Frames in a row without the lamp in the followed area before searching the whole frame again. */
+const LOST_FRAMES = 2;
+/** How often the lamp area is saved for the next start (ms). */
+const REMEMBER_MS = 2000;
+/** Camera preview asked for: 1080p, so a lamp seen from a stand (about 5 ft) still has enough pixels once cut out. */
+const PREVIEW = { width: 1920, height: 1080 };
 /** Frames in a row with the same verdict before it is shown as final / a photo is taken. */
 const STABLE_FRAMES = 4;
 const COOLDOWN_MS = 3000;
@@ -43,12 +52,15 @@ const metadata: ModuleMetadata = {
   sizeBytes: MODEL_BYTES,
   accent: '#d97706',
   autoReject: true,
+  previewSize: PREVIEW,
 };
 type State = 'nolamp' | 'checking' | 'ok' | 'bad' | 'flagged';
 export interface LightResult {
   state: State; boxes: Box[]; counts: number[]; missing: string;
   /** Places where a part should be but none was found (from the fitted lamp layout), and the lamp size in pixels. */
   holes: Spot[]; scale: number;
+  /** Frame area the parts were looked for in (null: the whole frame). */
+  area?: Rect | null;
 }
 /**
  * What is missing and where. With a fitted layout, every layout spot without a part is missing (this also catches a
@@ -147,25 +159,71 @@ class Light implements VisionModule<LightResult> {
     buf = null;
     this.backend = this.runner.backend;
   }
+  /** Area followed from frame to frame, frames without the lamp in it, and the remembered area's turn. */
+  private follow: Rect | null = null;
+  private lost = 0;
+  private tryRemembered = false;
+  private rememberedAt = 0;
+  private tile = 0;
+  /**
+   * Parts on the lamp, in frame pixels. With a known area (followed or remembered) the model runs on that area only.
+   * Otherwise pass 1 runs on the whole frame to find the lamp, and pass 2 on the lamp area cut from the full-size frame.
+   * If pass 1 cannot place the lamp (too small), tiles of the frame are searched: `allTiles` for a still photo, else one
+   * tile per frame in turn, so the live view stays fast while no lamp is in view.
+   */
+  private async findParts(src: HTMLVideoElement | ImageBitmap, W: number, H: number, hint: Rect | null, allTiles = false): Promise<{ boxes: Box[]; area: Rect | null }> {
+    const keep = (b: Box[], conf: number) => dedupe(b.filter((x) => x.score >= conf));
+    if (hint) {
+      const b = keep((await this.runner.detect(src, undefined, hint)).boxes, this.conf);
+      if (b.length >= MIN_PARTS_IN_VIEW) return { boxes: b, area: hint };
+    }
+    const raw = (await this.runner.detect(src)).boxes;
+    const whole = keep(raw, this.conf);
+    let a = lampArea(keep(raw, LOCATE_CONF), W, H);
+    if (!a && whole.length < MIN_PARTS_IN_VIEW) {
+      const all = tiles(W, H);
+      const look = allTiles ? all : [all[this.tile++ % all.length]];
+      let best: Box[] = [];
+      for (const t of look) {
+        const found = keep((await this.runner.detect(src, undefined, t)).boxes, LOCATE_CONF);
+        if (found.length > best.length) best = found;
+      }
+      a = lampArea(best, W, H);
+    }
+    if (!a || nearlyWhole(a, W, H)) return { boxes: whole, area: null };
+    const b = keep((await this.runner.detect(src, undefined, a)).boxes, this.conf);
+    return b.length >= whole.length ? { boxes: b, area: a } : { boxes: whole, area: null };
+  }
   async infer(frame: Frame): Promise<LightResult> {
-    const boxes = dedupe((await this.runner.detect(frame)).boxes.filter((b) => b.score >= this.conf));
+    const W = frame.videoWidth, H = frame.videoHeight;
+    if (this.follow && (this.follow.x + this.follow.w > W || this.follow.y + this.follow.h > H)) this.follow = null; // frame turned
+    const hint = this.follow ?? (this.tryRemembered ? remembered(W, H) : null);
+    const { boxes, area } = await this.findParts(frame, W, H, hint);
+    // Follow the lamp: next frame's area from this frame's parts.
+    const next = boxes.length >= MIN_PARTS_IN_VIEW ? lampArea(boxes, W, H) : null;
+    if (next && !nearlyWhole(next, W, H)) {
+      this.follow = next; this.lost = 0;
+      if (Date.now() - this.rememberedAt > REMEMBER_MS) { remember(next, W, H); this.rememberedAt = Date.now(); }
+    } else if (next) { this.follow = null; this.lost = 0; }
+    else if (this.follow && ++this.lost >= LOST_FRAMES) this.follow = null;
+    if (!this.follow) this.tryRemembered = !this.tryRemembered;   // searching: whole frame and the remembered place in turn
     if (boxes.length < MIN_PARTS_IN_VIEW) {
       this.lastVerdict = null; this.run = 0;
       if (++this.emptyRun >= REARM_EMPTY_FRAMES) this.armed = true; // lamp taken away: the next bad lamp gets its own photo
-      return { state: 'nolamp', boxes, counts: countParts(boxes), missing: '', holes: [], scale: 0 };
+      return { state: 'nolamp', boxes, counts: countParts(boxes), missing: '', holes: [], scale: 0, area };
     }
     const { counts, missing, holes, scale } = assess(boxes);
     this.emptyRun = 0;
     const verdict = missing ? 'bad' : 'ok';
     this.run = verdict === this.lastVerdict ? this.run + 1 : 1;
     this.lastVerdict = verdict;
-    if (this.run < STABLE_FRAMES) return { state: 'checking', boxes, counts, missing, holes, scale };
-    if (verdict === 'ok') return { state: 'ok', boxes, counts, missing, holes, scale };
+    if (this.run < STABLE_FRAMES) return { state: 'checking', boxes, counts, missing, holes, scale, area };
+    if (verdict === 'ok') return { state: 'ok', boxes, counts, missing, holes, scale, area };
     if (this.armed && this.autoPhoto && !this.capturing && Date.now() - this.flaggedAt > COOLDOWN_MS) {
       this.armed = false;
       void this.flag(frame, missing);
     }
-    return { state: this.armed ? 'bad' : 'flagged', boxes, counts, missing, holes, scale };
+    return { state: this.armed ? 'bad' : 'flagged', boxes, counts, missing, holes, scale, area };
   }
   /** One high-resolution photo with the parts found marked, the same photo without drawing, and what was missing. */
   private async flag(preview: HTMLVideoElement, missingLive: string) {
@@ -175,7 +233,7 @@ class Light implements VisionModule<LightResult> {
       const still = this.ctx ? await this.ctx.takeStill() : null;
       bmp = await createImageBitmap(still ?? preview);
       // Check the photo itself: it is sharper than the preview, and the boxes must fit the photo.
-      const found = dedupe((await this.runner.detect(bmp)).boxes.filter((b) => b.score >= this.conf));
+      const found = (await this.findParts(bmp, bmp.width, bmp.height, null, true)).boxes;
       const a = found.length >= MIN_PARTS_IN_VIEW ? assess(found) : null;
       const missing = a ? a.missing : missingLive;
       if (!missing) { this.ctx?.notify('Looked again in the photo: all parts found, not flagged'); return; }
@@ -239,6 +297,10 @@ class Light implements VisionModule<LightResult> {
     const flipX = (x: number, w: number) => (mirror ? W - x - w : x);
     ctx.lineWidth = Math.max(2, W / 400);
     for (const b of r.boxes) { ctx.strokeStyle = PARTS[b.cls].color; ctx.strokeRect(flipX(b.x, b.w), b.y, b.w, b.h); }
+    if (r.area) { // the area being checked: thin dashed frame
+      ctx.save(); ctx.setLineDash([10, 8]); ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+      ctx.strokeRect(mirror ? W - r.area.x - r.area.w : r.area.x, r.area.y, r.area.w, r.area.h); ctx.restore();
+    }
     if (r.state === 'bad' || r.state === 'flagged') drawHoles(ctx, r.holes, r.scale, (x) => (mirror ? W - x : x), W);
     const color = r.state === 'bad' || r.state === 'flagged' ? '#ef4444' : r.state === 'ok' ? '#22c55e' : '#64748b';
     const counts = PARTS.map((p, k) => `${r.counts[k]}/${p.need} ${p.many}`).join(' · ');
@@ -246,18 +308,26 @@ class Light implements VisionModule<LightResult> {
       nolamp: 'Show the back of the lamp', checking: 'Checking…', ok: 'GOOD · all parts found',
       bad: `BAD · missing ${r.missing}`, flagged: `BAD · flagged · missing ${r.missing}`,
     }[r.state];
-    const fs = Math.max(14, Math.round(W / 26));
+    // Banner fits the frame width: the text gets smaller (down to 85%), then wraps after commas.
+    const maxW = W - 48;
+    let fs = Math.max(14, Math.round(W / 26));
     ctx.textBaseline = 'top';
-    ctx.font = `800 ${fs}px system-ui, sans-serif`;
+    const width = (t: string, size: number, weight: number) => { ctx.font = `${weight} ${size}px system-ui, sans-serif`; return ctx.measureText(t).width; };
+    while (fs > 14 && (width(head, fs, 800) > maxW || width(counts, Math.round(fs * 0.7), 600) > maxW) && fs > Math.round(W / 26) * 0.85) fs--;
+    const lines: string[] = [];
+    for (const part of head.split(/(?<=,) /)) {
+      const cur = lines.length ? lines[lines.length - 1] : '';
+      if (cur && width(`${cur} ${part}`, fs, 800) <= maxW) lines[lines.length - 1] = `${cur} ${part}`; else lines.push(part);
+    }
     const small = Math.round(fs * 0.7);
-    const w1 = ctx.measureText(head).width;
-    ctx.font = `600 ${small}px system-ui, sans-serif`;
-    const w2 = ctx.measureText(counts).width;
-    const bw = Math.max(w1, w2) + 24, bh = fs + small + 26, y = H - bh - 12, x = (W - bw) / 2;
+    const w1 = Math.max(...lines.map((l) => width(l, fs, 800))), w2 = width(counts, small, 600);
+    const lh = Math.round(fs * 1.15);
+    const bw = Math.min(W - 8, Math.max(w1, w2) + 24), bh = lh * lines.length + small + 22, y = H - bh - 12, x = (W - bw) / 2;
     ctx.fillStyle = color; ctx.fillRect(x, y, bw, bh);
     ctx.fillStyle = '#fff';
-    ctx.font = `800 ${fs}px system-ui, sans-serif`; ctx.fillText(head, x + 12, y + 8);
-    ctx.font = `600 ${small}px system-ui, sans-serif`; ctx.fillText(counts, x + 12, y + 14 + fs);
+    ctx.font = `800 ${fs}px system-ui, sans-serif`;
+    lines.forEach((l, i) => ctx.fillText(l, x + 12, y + 8 + i * lh));
+    ctx.font = `600 ${small}px system-ui, sans-serif`; ctx.fillText(counts, x + 12, y + 10 + lh * lines.length);
   }
   dispose() { this.runner.dispose(); }
 }

@@ -9,6 +9,8 @@ export class CameraError extends Error {
 export class Camera {
   private stream: MediaStream | null = null;
   facing: Facing = 'environment';
+  /** Preview size asked for (landscape numbers; the phone turns it in portrait). A module may ask for more. */
+  size = { width: 1280, height: 720 };
   constructor(private video: HTMLVideoElement) {}
 
   static supported(): boolean {
@@ -21,7 +23,7 @@ export class Camera {
     try {
       this.stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
-        video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        video: { facingMode: { ideal: facing }, width: { ideal: this.size.width }, height: { ideal: this.size.height } },
       });
     } catch (e) {
       const name = (e as DOMException).name;
@@ -59,7 +61,7 @@ export class Camera {
   busy = false;
 
   /**
-   * Takes a high-resolution still (about 8 MP, never above 10 MP) from the active camera, separate from the 720p preview.
+   * Takes a high-resolution still (about 8 MP, never above 10 MP) from the active camera, separate from the preview.
    * Uses ImageCapture where available (Chrome/Android). Otherwise briefly asks the preview for a larger size (iOS Safari).
    * Returns null if no still could be taken.
    */
@@ -115,7 +117,7 @@ export class Camera {
       c.width = c.height = 0;
       return blob;
     } catch { return null; }
-    finally { try { await track.applyConstraints({ width: { ideal: 1280 }, height: { ideal: 720 } }); } catch { /* keep going */ } }
+    finally { try { await track.applyConstraints({ width: { ideal: this.size.width }, height: { ideal: this.size.height } }); } catch { /* keep going */ } }
   }
 
   stop() {

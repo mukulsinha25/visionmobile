@@ -41,23 +41,27 @@ export class YoloRunner {
     this.backend = backend;
   }
 
-  /** `classes` overrides the constructor's class list for this call (e.g. to also look for faces in a still photo). */
-  detect(frame: HTMLVideoElement | ImageBitmap, classes?: number[]): Promise<{ boxes: Box[]; frameW: number; frameH: number }> {
+  /**
+   * `classes` overrides the constructor's class list for this call (e.g. to also look for faces in a still photo).
+   * `roi`: run on this area of the frame only (frame pixels); boxes still come back in whole-frame pixels.
+   */
+  detect(frame: HTMLVideoElement | ImageBitmap, classes?: number[], roi?: { x: number; y: number; w: number; h: number }): Promise<{ boxes: Box[]; frameW: number; frameH: number }> {
     // The input buffer and canvas are shared, so run one detection at a time (live frames and still photos can overlap).
-    const run = this.queue.then(() => this.detectNow(frame, classes));
+    const run = this.queue.then(() => this.detectNow(frame, classes, roi));
     this.queue = run.then(() => undefined, () => undefined);
     return run;
   }
 
   private queue: Promise<void> = Promise.resolve();
 
-  private async detectNow(frame: HTMLVideoElement | ImageBitmap, classes?: number[]): Promise<{ boxes: Box[]; frameW: number; frameH: number }> {
+  private async detectNow(frame: HTMLVideoElement | ImageBitmap, classes?: number[], roi?: { x: number; y: number; w: number; h: number }): Promise<{ boxes: Box[]; frameW: number; frameH: number }> {
     const S = this.size;
-    const fw = frame instanceof HTMLVideoElement ? frame.videoWidth : frame.width;
-    const fh = frame instanceof HTMLVideoElement ? frame.videoHeight : frame.height;
+    const FW = frame instanceof HTMLVideoElement ? frame.videoWidth : frame.width;
+    const FH = frame instanceof HTMLVideoElement ? frame.videoHeight : frame.height;
+    const ox = roi?.x ?? 0, oy = roi?.y ?? 0, fw = roi?.w ?? FW, fh = roi?.h ?? FH;
     let sx: number, sy: number, padX = 0, padY = 0;
     if (this.resize === 'stretch') {
-      this.cctx.drawImage(frame, 0, 0, S, S);
+      this.cctx.drawImage(frame, ox, oy, fw, fh, 0, 0, S, S);
       sx = S / fw; sy = S / fh;
     } else {
       const s = Math.min(S / fw, S / fh);
@@ -65,7 +69,7 @@ export class YoloRunner {
       padX = (S - nw) / 2; padY = (S - nh) / 2;
       this.cctx.fillStyle = 'rgb(114,114,114)';
       this.cctx.fillRect(0, 0, S, S);
-      this.cctx.drawImage(frame, padX, padY, nw, nh);
+      this.cctx.drawImage(frame, ox, oy, fw, fh, padX, padY, nw, nh);
       sx = sy = s;
     }
     const px = this.cctx.getImageData(0, 0, S, S).data;
@@ -88,9 +92,9 @@ export class YoloRunner {
       const cx = data[i], cy = data[nBox + i], w = data[2 * nBox + i], h = data[3 * nBox + i];
       const x1 = Math.max(0, (cx - w / 2 - padX) / sx), y1 = Math.max(0, (cy - h / 2 - padY) / sy);
       const x2 = Math.min(fw, (cx + w / 2 - padX) / sx), y2 = Math.min(fh, (cy + h / 2 - padY) / sy);
-      boxes.push({ x: x1, y: y1, w: x2 - x1, h: y2 - y1, score: best, cls });
+      boxes.push({ x: x1 + ox, y: y1 + oy, w: x2 - x1, h: y2 - y1, score: best, cls });
     }
-    return { boxes: nms(boxes, this.iouThr), frameW: fw, frameH: fh };
+    return { boxes: nms(boxes, this.iouThr), frameW: FW, frameH: FH };
   }
 
   dispose() { void this.session?.release(); }

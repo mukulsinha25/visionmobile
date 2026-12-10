@@ -40,6 +40,12 @@ A missing part is marked with a red ring and "missing grey cap" (etc.) at the pl
 A washer in the other washer's place (round washer in the oval washer's place, or the other way round) is BAD and is shown as such.
 The place comes from a layout of the 8 parts (one lamp of each hand, `src/modules/light/layout.json`, built by `training/light/train_light2.py layout`)
 fitted to the parts that were found. With fewer than 4 parts found there is no fit; the app then only says what is missing.
+**Phone on a stand (lamp small in the frame).** The Light cards ask for a 1080p preview. The app finds the lamp on the whole frame,
+then runs the model again on the lamp area cut from the full-size frame (dashed box on screen), and follows it from frame to frame.
+If the lamp is too small to find on the whole frame, it searches 6 overlapping tiles, one per frame; the last lamp area is remembered
+for the next start. Simulated on held-out photos (`training/light/sim_twopass.py`, `sim_tiles.py`), good lamps passed / bad lamps caught
+with the lamp at 45% of the frame width (a stand at about 5 ft): 95% / 100% (before: 40% / 100%); at 25%: 88% / 100%; at 18%: 31% / 100%.
+Tested end to end in Chromium with a fake 1080x1920 camera (`make_stand_video.py`). Not yet tested with real stand photos.
 Switch parts and Light reject automatically, so the manual **Reject part** button is hidden there. Settings: detector confidence (default 0.30) and auto-photo.
 Accuracy: 3-fold cross-validation on 87 photos (38 good; 49 bad: missing grey caps, missing washers, and 4 with the round washer in the oval washer's place), each judged by a model that had not seen it,
 plus 4 bad photos left out of training (a grey ring-shaped part on the round washer mount): 42/42 good lamps passed and 49/49 bad lamps caught at confidence 0.2, 0.3 and 0.4.
